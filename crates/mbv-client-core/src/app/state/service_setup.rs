@@ -5,9 +5,11 @@ use crate::app::dispatch::session::service_startup::{
     OpdsStartupCompletion, OpdsValidatedCandidate, SnapcastValidatedCandidate,
     SubsonicStartupCompletion, SubsonicValidatedCandidate,
 };
+use crate::app::inbox::{AppEvent, AppEventSender};
 use crate::forms::FormRefusal;
 use mbv_config::Service;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::mpsc::TryRecvError;
 
@@ -48,6 +50,101 @@ pub(in crate::app) fn take_answer<T>(
         }
         Err(TryRecvError::Disconnected) => Some((current.generation, WorkerAnswer::Stopped)),
     }
+}
+
+/// The record of a one-shot worker in flight: the token its answer carries and
+/// the setup generation it was issued under. A setup field holds one while the
+/// worker runs. An answer whose token is not this one is stale and changes
+/// nothing.
+pub(in crate::app) struct WorkerInFlight {
+    pub(in crate::app) token: u64,
+    pub(in crate::app) generation: SetupGeneration,
+}
+
+static NEXT_WORKER_TOKEN: AtomicU64 = AtomicU64::new(1);
+
+/// A one-shot worker's answer as it reaches the mailbox. Each variant is one
+/// worker kind and carries the token of the spawn that produced it.
+pub(in crate::app) enum ServiceSetupEvent {
+    EmbyStartup(u64, Box<WorkerAnswer<Completion>>),
+    EmbyAccountName(u64, Box<WorkerAnswer<Option<String>>>),
+    AudiobookshelfStartup(u64, Box<WorkerAnswer<AudiobookshelfCompletion>>),
+    AudiobookshelfCatalog(u64, Box<WorkerAnswer<AudiobookshelfCatalogCompletion>>),
+    AudiobookshelfMark(u64, Box<WorkerAnswer<AudiobookshelfMarkCompletion>>),
+}
+
+/// The one answer a one-shot worker thread owns. `answer` consumes the guard
+/// and sends `Answered`. A guard dropped with no answer, which includes a
+/// panic on the worker thread, sends `Stopped` from `Drop`. Exactly one of the
+/// two is sent.
+pub(in crate::app) struct CompletionGuard<T> {
+    pending: Option<PendingAnswer<T>>,
+}
+
+struct PendingAnswer<T> {
+    sender: AppEventSender,
+    token: u64,
+    wrap: fn(u64, Box<WorkerAnswer<T>>) -> ServiceSetupEvent,
+}
+
+impl<T> CompletionGuard<T> {
+    /// Issue the record of a new worker and its guard. The record goes into the
+    /// setup field; the guard goes to the worker thread.
+    pub(in crate::app) fn issue(
+        sender: AppEventSender,
+        generation: SetupGeneration,
+        wrap: fn(u64, Box<WorkerAnswer<T>>) -> ServiceSetupEvent,
+    ) -> (WorkerInFlight, Self) {
+        let token = NEXT_WORKER_TOKEN.fetch_add(1, Ordering::Relaxed);
+        let in_flight = WorkerInFlight { token, generation };
+        let guard = Self {
+            pending: Some(PendingAnswer {
+                sender,
+                token,
+                wrap,
+            }),
+        };
+        (in_flight, guard)
+    }
+
+    /// Send the worker's answer. The guard is consumed, so `Drop` sends nothing
+    /// more.
+    pub(in crate::app) fn answer(mut self, value: T) {
+        self.send(WorkerAnswer::Answered(value));
+    }
+
+    fn send(&mut self, answer: WorkerAnswer<T>) {
+        if let Some(pending) = self.pending.take() {
+            let event = (pending.wrap)(pending.token, Box::new(answer));
+            let _ = pending.sender.send(AppEvent::ServiceSetup(event));
+        }
+    }
+}
+
+impl<T> Drop for CompletionGuard<T> {
+    fn drop(&mut self) {
+        self.send(WorkerAnswer::Stopped);
+    }
+}
+
+/// Take a one-shot worker's answer when its event is ready. An empty field
+/// reads nothing. Otherwise `next` is read until an event carries the field's
+/// token; events of another token are skipped. A landed answer clears the
+/// field and is returned with the generation the worker was issued under.
+pub(in crate::app) fn take_in_flight_answer<T>(
+    slot: &mut Option<WorkerInFlight>,
+    mut next: impl FnMut() -> Option<(u64, WorkerAnswer<T>)>,
+) -> Option<(SetupGeneration, WorkerAnswer<T>)> {
+    let (token, generation) = slot
+        .as_ref()
+        .map(|in_flight| (in_flight.token, in_flight.generation))?;
+    while let Some((answered, answer)) = next() {
+        if answered == token {
+            *slot = None;
+            return Some((generation, answer));
+        }
+    }
+    None
 }
 
 /// The Subsonic setup validation seam (change `add-subsonic-service`, task
@@ -359,21 +456,21 @@ pub struct SetupCompletion<C, E> {
 
 /// Startup, setup, and replacement state for the remote Services.
 pub(in crate::app) struct ServiceSetup {
-    /// Worker for an Emby startup attempt, initial or retried.
-    pub(in crate::app) emby_startup_rx: Option<Worker<Completion>>,
+    /// Record of the Emby startup worker in flight, initial or retried.
+    pub(in crate::app) emby_startup_rx: Option<WorkerInFlight>,
     /// Config and generation queued for Emby startup.
     pub(in crate::app) emby_startup_request: Option<StartupRequest>,
-    /// Worker reading the saved account's name for a launch that attached
-    /// with a cached Emby client and so ran no startup worker.
-    pub(in crate::app) emby_account_name_rx: Option<Worker<Option<String>>>,
-    /// Worker for an Audiobookshelf startup attempt, initial or retried.
-    pub(in crate::app) audiobookshelf_startup_rx: Option<Worker<AudiobookshelfCompletion>>,
+    /// Record of the worker reading the saved account's name for a launch that
+    /// attached with a cached Emby client and so ran no startup worker.
+    pub(in crate::app) emby_account_name_rx: Option<WorkerInFlight>,
+    /// Record of the Audiobookshelf startup worker in flight, initial or retried.
+    pub(in crate::app) audiobookshelf_startup_rx: Option<WorkerInFlight>,
     /// Config and generation queued for Audiobookshelf startup.
     pub(in crate::app) audiobookshelf_startup_request: Option<StartupRequest>,
-    /// Result channel for loading the Audiobookshelf catalog.
-    pub(in crate::app) audiobookshelf_catalog_rx: Option<Worker<AudiobookshelfCatalogCompletion>>,
-    /// Result channel for a finished-state mark worker (design D5).
-    pub(in crate::app) audiobookshelf_mark_rx: Option<Worker<AudiobookshelfMarkCompletion>>,
+    /// Record of the Audiobookshelf catalog load in flight.
+    pub(in crate::app) audiobookshelf_catalog_rx: Option<WorkerInFlight>,
+    /// Record of the finished-state mark worker in flight (design D5).
+    pub(in crate::app) audiobookshelf_mark_rx: Option<WorkerInFlight>,
     /// Worker for a Subsonic startup attempt.
     pub(in crate::app) subsonic_startup_rx: Option<Worker<SubsonicStartupCompletion>>,
     /// Config and generation queued for Subsonic startup.
@@ -419,5 +516,47 @@ impl ServiceSetup {
             opds: SetupSlot::default(),
             snapcast: SetupSlot::default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::inbox::AppInbox;
+
+    #[test]
+    fn a_worker_that_ends_with_no_answer_lands_stopped_once() {
+        let mut inbox = AppInbox::new();
+        let (_in_flight, guard) = CompletionGuard::issue(
+            inbox.sender(),
+            SetupGeneration::new(1),
+            ServiceSetupEvent::EmbyAccountName,
+        );
+
+        drop(guard);
+
+        assert!(matches!(
+            inbox.next_emby_account_name(),
+            Some((_, WorkerAnswer::Stopped))
+        ));
+        assert!(inbox.next_emby_account_name().is_none());
+    }
+
+    #[test]
+    fn a_worker_that_answers_lands_answered_once() {
+        let mut inbox = AppInbox::new();
+        let (_in_flight, guard) = CompletionGuard::issue(
+            inbox.sender(),
+            SetupGeneration::new(1),
+            ServiceSetupEvent::EmbyAccountName,
+        );
+
+        guard.answer(Some("ada".to_string()));
+
+        assert!(matches!(
+            inbox.next_emby_account_name(),
+            Some((_, WorkerAnswer::Answered(Some(name)))) if name == "ada"
+        ));
+        assert!(inbox.next_emby_account_name().is_none());
     }
 }

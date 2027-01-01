@@ -6,7 +6,6 @@
 
 use super::*;
 use crate::app::dispatch::session::service_startup::AudiobookshelfMarkCompletion;
-use crate::app::state::service_setup::Worker;
 use mbv_audiobookshelf::{AudiobookshelfError, AudiobookshelfFailureClass};
 use mbv_queue::{AudiobookshelfItem, AudiobookshelfQueueItem, QueueItem};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
@@ -55,15 +54,18 @@ fn feed_mark_completion(
     finished: bool,
     result: Result<(), AudiobookshelfError>,
 ) {
-    let (tx, rx) = std::sync::mpsc::channel();
-    tx.send(AudiobookshelfMarkCompletion {
+    let (in_flight, guard) = crate::app::state::service_setup::CompletionGuard::issue(
+        app.inbox.sender(),
+        generation,
+        crate::app::state::service_setup::ServiceSetupEvent::AudiobookshelfMark,
+    );
+    guard.answer(AudiobookshelfMarkCompletion {
         generation,
         targets,
         finished,
         result,
-    })
-    .expect("the receiver is held by the app");
-    app.setup.audiobookshelf_mark_rx = Some(Worker { generation, rx });
+    });
+    app.setup.audiobookshelf_mark_rx = Some(in_flight);
 }
 
 fn seed_episode_progress(

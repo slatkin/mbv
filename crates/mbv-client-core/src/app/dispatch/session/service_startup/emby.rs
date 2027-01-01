@@ -1,4 +1,4 @@
-use crate::app::state::service_setup::Worker;
+use crate::app::state::service_setup::CompletionGuard;
 use mbv_config::{EmbySetup, load_service_secret};
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_emby::EmbyClient;
@@ -153,13 +153,12 @@ pub(in crate::app) fn setup_identity_allows_commit(
 pub(in crate::app) fn start(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> Worker<Completion> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<Completion>,
+) {
     std::thread::spawn(move || {
         let result = authenticate_saved(&config);
-        let _ = tx.send(Completion { generation, result });
+        guard.answer(Completion { generation, result });
     });
-    Worker { generation, rx }
 }
 
 /// The worker that reads the saved account's display name for a launch that
@@ -171,9 +170,8 @@ pub(in crate::app) fn start(
 /// sends `None` when the setup, the credential, or the request fails.
 pub(in crate::app) fn start_account_name(
     config: crate::app::config::Config,
-    generation: SetupGeneration,
-) -> Worker<Option<String>> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<Option<String>>,
+) {
     std::thread::spawn(move || {
         let name = saved_setup_and_token(&config)
             .ok()
@@ -188,9 +186,8 @@ pub(in crate::app) fn start_account_name(
             })
             .map(|client| client.config.username)
             .filter(|name| !name.is_empty());
-        let _ = tx.send(name);
+        guard.answer(name);
     });
-    Worker { generation, rx }
 }
 
 pub(in crate::app) fn startup_status(state: ServiceState) -> &'static str {

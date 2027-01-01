@@ -4,7 +4,7 @@ use crate::app::dispatch::session::service_startup::{
     start_setup,
 };
 use crate::app::dispatch::session::snapcast_setup_input;
-use crate::app::state::service_setup::SetupService;
+use crate::app::state::service_setup::{CompletionGuard, ServiceSetupEvent, SetupService};
 use crate::app::{ConfirmAction, ConfirmModal};
 use crate::forms;
 use mbv_core::service_runtime::ServiceState;
@@ -275,9 +275,13 @@ impl App {
             return;
         }
         let generation = self.emby_runtime.begin_setup();
-        self.setup.emby_startup_rx = Some(crate::app::dispatch::session::service_startup::start(
-            config, generation,
-        ));
+        let (in_flight, guard) = CompletionGuard::issue(
+            self.inbox.sender(),
+            generation,
+            ServiceSetupEvent::EmbyStartup,
+        );
+        self.setup.emby_startup_rx = Some(in_flight);
+        crate::app::dispatch::session::service_startup::start(config, generation, guard);
     }
 }
 

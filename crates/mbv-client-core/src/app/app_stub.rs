@@ -726,8 +726,12 @@ pub fn stub_app_with_completed_emby_startup_and_contents(
 ) -> App {
     let mut app = make_app_stub();
     let generation = app.emby_runtime.generation();
-    let (tx, rx) = std::sync::mpsc::channel();
-    let _ = tx.send(crate::app::dispatch::session::service_startup::Completion {
+    let (in_flight, guard) = crate::app::state::service_setup::CompletionGuard::issue(
+        app.inbox.sender(),
+        generation,
+        crate::app::state::service_setup::ServiceSetupEvent::EmbyStartup,
+    );
+    guard.answer(crate::app::dispatch::session::service_startup::Completion {
         generation,
         result: Ok(crate::app::dispatch::session::service_startup::Startup {
             client: mbv_emby::EmbyClient::new(crate::app::config::Config::default()),
@@ -738,7 +742,7 @@ pub fn stub_app_with_completed_emby_startup_and_contents(
             setup: mbv_config::EmbySetup::default(),
         }),
     });
-    app.setup.emby_startup_rx = Some(crate::app::state::service_setup::Worker { generation, rx });
+    app.setup.emby_startup_rx = Some(in_flight);
     app
 }
 

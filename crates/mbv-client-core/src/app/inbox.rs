@@ -5,8 +5,13 @@
 //! `deferred`, then takes the first event of the wanted kind. Events of one
 //! kind keep their order, and an event of another kind is never dropped.
 
+use crate::app::dispatch::session::service_startup::{
+    AudiobookshelfCatalogCompletion, AudiobookshelfCompletion, AudiobookshelfMarkCompletion,
+    Completion,
+};
 use crate::app::state::events::{LibEvent, SessionEvent};
 use crate::app::state::library_fetch_events::LibraryFetchEvent;
+use crate::app::state::service_setup::{ServiceSetupEvent, WorkerAnswer};
 use crate::app::state::types::cast::CastEvent;
 use mbv_audiobookshelf::socket::SocketEvent;
 use mbv_ctrl::player::PlayerEvent;
@@ -74,6 +79,8 @@ pub(in crate::app) enum AppEvent {
         tag: u64,
         event: Box<SnapcastEvent>,
     },
+    /// The answer of one one-shot setup or startup worker.
+    ServiceSetup(ServiceSetupEvent),
 }
 
 /// A cloneable handle onto the mailbox. `send` returns `false` only when the
@@ -362,6 +369,69 @@ impl AppInbox {
         self.take_deferred(snapcast)
     }
 
+    /// The next Emby startup answer with its token. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_emby_startup(&mut self) -> Option<(u64, WorkerAnswer<Completion>)> {
+        self.next_service_setup(|event| {
+            if let ServiceSetupEvent::EmbyStartup(token, answer) = event {
+                Ok((token, *answer))
+            } else {
+                Err(event)
+            }
+        })
+    }
+
+    /// The next Emby account-name answer with its token. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_emby_account_name(
+        &mut self,
+    ) -> Option<(u64, WorkerAnswer<Option<String>>)> {
+        self.next_service_setup(|event| {
+            if let ServiceSetupEvent::EmbyAccountName(token, answer) = event {
+                Ok((token, *answer))
+            } else {
+                Err(event)
+            }
+        })
+    }
+
+    /// The next Audiobookshelf startup answer with its token. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_audiobookshelf_startup(
+        &mut self,
+    ) -> Option<(u64, WorkerAnswer<AudiobookshelfCompletion>)> {
+        self.next_service_setup(|event| {
+            if let ServiceSetupEvent::AudiobookshelfStartup(token, answer) = event {
+                Ok((token, *answer))
+            } else {
+                Err(event)
+            }
+        })
+    }
+
+    /// The next Audiobookshelf catalog answer with its token. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_audiobookshelf_catalog(
+        &mut self,
+    ) -> Option<(u64, WorkerAnswer<AudiobookshelfCatalogCompletion>)> {
+        self.next_service_setup(|event| {
+            if let ServiceSetupEvent::AudiobookshelfCatalog(token, answer) = event {
+                Ok((token, *answer))
+            } else {
+                Err(event)
+            }
+        })
+    }
+
+    /// The next Audiobookshelf mark answer with its token. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_audiobookshelf_mark(
+        &mut self,
+    ) -> Option<(u64, WorkerAnswer<AudiobookshelfMarkCompletion>)> {
+        self.next_service_setup(|event| {
+            if let ServiceSetupEvent::AudiobookshelfMark(token, answer) = event {
+                Ok((token, *answer))
+            } else {
+                Err(event)
+            }
+        })
+    }
+
     /// The first Sessions event already in `deferred`, without reading `rx`.
     pub(in crate::app) fn take_deferred_session(&mut self) -> Option<SessionEvent> {
         self.take_deferred(session)
@@ -396,7 +466,7 @@ impl AppInbox {
     /// Take the first deferred event that `extract` accepts. `extract` gives
     /// back the event it rejects, and that event keeps its place in
     /// `deferred`.
-    fn take_deferred<T>(&mut self, extract: fn(AppEvent) -> Result<T, AppEvent>) -> Option<T> {
+    fn take_deferred<T>(&mut self, extract: impl Fn(AppEvent) -> Result<T, AppEvent>) -> Option<T> {
         for index in 0..self.deferred.len() {
             let event = self.deferred.remove(index)?;
             match extract(event) {
@@ -425,6 +495,22 @@ impl AppInbox {
                 Err(_) => return None,
             }
         }
+    }
+
+    /// The first one-shot worker answer that `extract` accepts. Ready events
+    /// move to `deferred` first.
+    fn next_service_setup<T>(
+        &mut self,
+        extract: fn(ServiceSetupEvent) -> Result<T, ServiceSetupEvent>,
+    ) -> Option<T> {
+        self.collect_ready();
+        self.take_deferred(|event| {
+            if let AppEvent::ServiceSetup(setup) = event {
+                extract(setup).map_err(AppEvent::ServiceSetup)
+            } else {
+                Err(event)
+            }
+        })
     }
 
     /// Move every event ready on `rx` to the back of `deferred`, in arrival order.

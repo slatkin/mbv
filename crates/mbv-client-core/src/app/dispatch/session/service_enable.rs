@@ -6,6 +6,7 @@
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::state::service_setup::{CompletionGuard, ServiceSetupEvent};
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
 use mbv_queue::ServiceKind;
@@ -92,8 +93,14 @@ impl App {
                     config.emby_setup.is_some(),
                     mbv_config::load_service_secret(ServiceKind::Emby).is_some(),
                 ) {
-                    self.setup.emby_startup_rx = Some(
-                        crate::app::dispatch::session::service_startup::start(config, generation),
+                    let (in_flight, guard) = CompletionGuard::issue(
+                        self.inbox.sender(),
+                        generation,
+                        ServiceSetupEvent::EmbyStartup,
+                    );
+                    self.setup.emby_startup_rx = Some(in_flight);
+                    crate::app::dispatch::session::service_startup::start(
+                        config, generation, guard,
                     );
                 }
             }
@@ -102,10 +109,14 @@ impl App {
                     config.audiobookshelf_setup.is_some(),
                     mbv_config::load_service_secret(ServiceKind::Audiobookshelf).is_some(),
                 ) {
-                    self.setup.audiobookshelf_startup_rx = Some(
-                        crate::app::dispatch::session::service_startup::start_audiobookshelf(
-                            config, generation,
-                        ),
+                    let (in_flight, guard) = CompletionGuard::issue(
+                        self.inbox.sender(),
+                        generation,
+                        ServiceSetupEvent::AudiobookshelfStartup,
+                    );
+                    self.setup.audiobookshelf_startup_rx = Some(in_flight);
+                    crate::app::dispatch::session::service_startup::start_audiobookshelf(
+                        config, generation, guard,
                     );
                 }
             }

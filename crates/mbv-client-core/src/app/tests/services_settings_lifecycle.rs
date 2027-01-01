@@ -386,12 +386,13 @@ fn a_first_setup_commit_runs_the_post_ready_step_once() {
 fn an_attached_launch_fills_the_account_name_from_the_server() {
     let mut app = tests::make_app_stub();
     app.config.lock().unwrap().emby_setup = Some(committed_emby_setup(""));
-    let (tx, rx) = std::sync::mpsc::channel();
-    tx.send(Some("ada".to_string())).unwrap();
-    app.setup.emby_account_name_rx = Some(crate::app::state::service_setup::Worker {
-        generation: app.emby_runtime.generation(),
-        rx,
-    });
+    let (in_flight, guard) = crate::app::state::service_setup::CompletionGuard::issue(
+        app.inbox.sender(),
+        app.emby_runtime.generation(),
+        crate::app::state::service_setup::ServiceSetupEvent::EmbyAccountName,
+    );
+    guard.answer(Some("ada".to_string()));
+    app.setup.emby_account_name_rx = Some(in_flight);
 
     assert!(app.drain_startup_workers().events);
 

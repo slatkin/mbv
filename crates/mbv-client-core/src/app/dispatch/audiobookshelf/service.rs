@@ -1,7 +1,9 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::inbox::AppEvent;
-use crate::app::state::service_setup::{SetupCompletion, SetupService};
+use crate::app::state::service_setup::{
+    CompletionGuard, ServiceSetupEvent, SetupCompletion, SetupService,
+};
 use mbv_core::service_runtime::ServiceState;
 
 impl App {
@@ -44,11 +46,16 @@ impl App {
         generation: mbv_core::service_runtime::SetupGeneration,
     ) {
         self.start_audiobookshelf_socket(generation);
-        self.setup.audiobookshelf_catalog_rx = Some(
-            crate::app::dispatch::session::service_startup::start_audiobookshelf_catalog(
-                self.config.lock().unwrap().clone(),
-                generation,
-            ),
+        let (in_flight, guard) = CompletionGuard::issue(
+            self.inbox.sender(),
+            generation,
+            ServiceSetupEvent::AudiobookshelfCatalog,
+        );
+        self.setup.audiobookshelf_catalog_rx = Some(in_flight);
+        crate::app::dispatch::session::service_startup::start_audiobookshelf_catalog(
+            self.config.lock().unwrap().clone(),
+            generation,
+            guard,
         );
     }
 

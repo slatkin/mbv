@@ -8,6 +8,7 @@ use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup;
 use crate::app::state::playback::HomeContent;
+use crate::app::state::service_setup::{CompletionGuard, ServiceSetupEvent};
 use mbv_config::Service;
 use mbv_ui_model::feed::IdleFeed;
 use std::time::Instant;
@@ -49,8 +50,13 @@ impl App {
         let config = self.config.lock().unwrap().clone();
         if config.service_enabled(Service::Emby) {
             if let Some(request) = self.setup.emby_startup_request.take() {
-                self.setup.emby_startup_rx =
-                    Some(service_startup::start(request.config, request.generation));
+                let (in_flight, guard) = CompletionGuard::issue(
+                    self.inbox.sender(),
+                    request.generation,
+                    ServiceSetupEvent::EmbyStartup,
+                );
+                self.setup.emby_startup_rx = Some(in_flight);
+                service_startup::start(request.config, request.generation, guard);
             } else if self.emby_runtime.committed.is_some()
                 && config
                     .emby_setup
@@ -60,10 +66,13 @@ impl App {
                 // An attached launch built its Emby client from the saved
                 // credential and ran no startup worker, so the account name
                 // the settings page shows is read here.
-                self.setup.emby_account_name_rx = Some(service_startup::start_account_name(
-                    config.clone(),
+                let (in_flight, guard) = CompletionGuard::issue(
+                    self.inbox.sender(),
                     self.emby_runtime.generation(),
-                ));
+                    ServiceSetupEvent::EmbyAccountName,
+                );
+                self.setup.emby_account_name_rx = Some(in_flight);
+                service_startup::start_account_name(config.clone(), guard);
             }
         } else {
             self.setup.emby_startup_request = None;
@@ -71,10 +80,13 @@ impl App {
         }
         if config.service_enabled(Service::Audiobookshelf) {
             if let Some(request) = self.setup.audiobookshelf_startup_request.take() {
-                self.setup.audiobookshelf_startup_rx = Some(service_startup::start_audiobookshelf(
-                    request.config,
+                let (in_flight, guard) = CompletionGuard::issue(
+                    self.inbox.sender(),
                     request.generation,
-                ));
+                    ServiceSetupEvent::AudiobookshelfStartup,
+                );
+                self.setup.audiobookshelf_startup_rx = Some(in_flight);
+                service_startup::start_audiobookshelf(request.config, request.generation, guard);
             }
         } else {
             self.setup.audiobookshelf_startup_request = None;

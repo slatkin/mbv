@@ -6,7 +6,9 @@ use crate::app::App;
 use crate::app::dispatch::session::service_startup::EmbySetupCandidate;
 use crate::app::inbox::AppEvent;
 use crate::app::state::playback::HomeContent;
-use crate::app::state::service_setup::{SetupCompletion, SetupService, WorkerAnswer, take_answer};
+use crate::app::state::service_setup::{
+    SetupCompletion, SetupService, WorkerAnswer, take_in_flight_answer,
+};
 
 impl App {
     #[must_use]
@@ -106,7 +108,11 @@ impl App {
     /// the committed setup when the setup generation still accepts it and the
     /// setup holds no name yet. Returns whether the worker reported.
     pub(in crate::app) fn drain_emby_account_name(&mut self) -> bool {
-        let Some((generation, answer)) = take_answer(&mut self.setup.emby_account_name_rx) else {
+        let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.emby_account_name_rx, || {
+                self.inbox.next_emby_account_name()
+            })
+        else {
             return false;
         };
         let name = match answer {

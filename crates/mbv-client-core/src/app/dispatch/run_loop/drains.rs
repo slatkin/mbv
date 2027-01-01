@@ -1,7 +1,7 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::state::playback::PendingQueueAction;
-use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_answer};
+use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_in_flight_answer};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 
 /// Resolve one target's local apply against the cached progress (design D6).
@@ -68,7 +68,11 @@ impl App {
     /// completion from a superseded setup generation is dropped whole, the
     /// same gate the shows completion applies on arrival.
     fn drain_audiobookshelf_mark_event(&mut self) -> bool {
-        let Some((generation, answer)) = take_answer(&mut self.setup.audiobookshelf_mark_rx) else {
+        let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.audiobookshelf_mark_rx, || {
+                self.inbox.next_audiobookshelf_mark()
+            })
+        else {
             return false;
         };
         match answer {
@@ -198,7 +202,10 @@ impl App {
     }
 
     fn drain_audiobookshelf_worker_events(&mut self) -> bool {
-        let Some((generation, answer)) = take_answer(&mut self.setup.audiobookshelf_startup_rx)
+        let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.audiobookshelf_startup_rx, || {
+                self.inbox.next_audiobookshelf_startup()
+            })
         else {
             return false;
         };
@@ -212,7 +219,10 @@ impl App {
     }
 
     fn drain_audiobookshelf_catalog_event(&mut self) -> bool {
-        let Some((generation, answer)) = take_answer(&mut self.setup.audiobookshelf_catalog_rx)
+        let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.audiobookshelf_catalog_rx, || {
+                self.inbox.next_audiobookshelf_catalog()
+            })
         else {
             return false;
         };

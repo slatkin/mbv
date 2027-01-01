@@ -22,7 +22,9 @@ use crate::app::App;
 use crate::app::dispatch::library::stores::ClientLibraryStores;
 use crate::app::dispatch::session::player_event::PlayerEventFlow;
 use crate::app::state::playback::HomeContent;
-use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_answer};
+use crate::app::state::service_setup::{
+    SetupService, WorkerAnswer, take_answer, take_in_flight_answer,
+};
 
 /// A Client-owned lifecycle event the App hands back instead of handling: the
 /// process side it acts on belongs to the Client.
@@ -113,7 +115,11 @@ impl App {
     /// for the Client that presents Home, and the App stores its own copy.
     pub fn drain_startup_workers(&mut self) -> StartupWorkerDrain {
         let mut drain = StartupWorkerDrain::default();
-        if let Some((generation, answer)) = take_answer(&mut self.setup.emby_startup_rx) {
+        if let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.emby_startup_rx, || {
+                self.inbox.next_emby_startup()
+            })
+        {
             drain.events = true;
             match answer {
                 // Emby bootstrap wrote Home content; a stale or errored
