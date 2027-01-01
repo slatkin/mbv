@@ -15,16 +15,23 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window. I
 - [ADR 0044: The Owner Runs From Its Own Program](../../../docs/adr/0044-the-owner-runs-from-its-own-program.md)
 - [Service](../../../CONTEXT.md#service)
 - [Service mark](../../../CONTEXT.md#service-mark)
+- [Snapcast Service](../../../CONTEXT.md#snapcast-service)
+- [Snapcast screen](../../../CONTEXT.md#snapcast-screen)
+- [Service state](../../../CONTEXT.md#service-state)
 - [Owner program](../../../CONTEXT.md#owner-program)
 - [Owner process](../../../CONTEXT.md#owner-process)
+- [Playback run](../../../CONTEXT.md#playback-run)
 - [mpv child process](../../../CONTEXT.md#mpv-child-process)
 - [Stay-alive](../../../CONTEXT.md#stay-alive)
 - [Client](../../../CONTEXT.md#client)
 - [GUI Client](../../../CONTEXT.md#gui-client)
 - [Client core](../../../CONTEXT.md#client-core)
+- [Session](../../../CONTEXT.md#session)
 - [Player owner](../../../CONTEXT.md#player-owner)
+- [Playback target](../../../CONTEXT.md#playback-target)
 - [Attach](../../../CONTEXT.md#attach)
 - [Queue slot](../../../CONTEXT.md#queue-slot)
+- [Start slot](../../../CONTEXT.md#start-slot)
 - [Bound](../../../CONTEXT.md#bound)
 - [Playhead](../../../CONTEXT.md#playhead)
 - [Viewport anchor](../../../CONTEXT.md#viewport-anchor)
@@ -39,7 +46,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window. I
 - [Favourite](../../../CONTEXT.md#favourite)
 - [Tab selection](../../../CONTEXT.md#tab-selection)
 - [Recently added](../../../CONTEXT.md#recently-added)
-- [Breakpoint class](../../../CONTEXT.md#breakpoint-class)
+- [Date added](../../../CONTEXT.md#date-added)
 - [Panel](../../../CONTEXT.md#panel)
 - [Pointer target](../../../CONTEXT.md#pointer-target)
 - [Pinned window](../../../CONTEXT.md#pinned-window)
@@ -50,6 +57,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window. I
 - [Queue list](../../../CONTEXT.md#queue-list)
 - [Library panel](../../../CONTEXT.md#library-panel)
 - [GUI Library panel](../../../CONTEXT.md#gui-library-panel)
+- [Ebook Reader](../../../CONTEXT.md#ebook-reader)
 - [Settings screen](../../../CONTEXT.md#settings-screen)
 - [Settings row](../../../CONTEXT.md#settings-row)
 - [Collection dropdown](../../../CONTEXT.md#collection-dropdown)
@@ -62,6 +70,7 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window. I
 - [List sort](../../../CONTEXT.md#list-sort)
 - [List layout](../../../CONTEXT.md#list-layout)
 - [Library list](../../../CONTEXT.md#library-list)
+- [Flat list](../../../CONTEXT.md#flat-list)
 - [Tree list](../../../CONTEXT.md#tree-list)
 - [Shows section row](../../../CONTEXT.md#shows-section-row)
 - [Hero meta line](../../../CONTEXT.md#hero-meta-line)
@@ -70,13 +79,16 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window. I
 - [Artist page](../../../CONTEXT.md#artist-page)
 - [Album header](../../../CONTEXT.md#album-header)
 - [Hero pane](../../../CONTEXT.md#hero-pane)
+- [Wide hero](../../../CONTEXT.md#wide-hero)
 - [Keyboard Router](../../../CONTEXT.md#keyboard-router)
 - [Window section](../../../CONTEXT.md#window-section)
+- [Window video route](../../../CONTEXT.md#window-video-route)
 - [Section batch](../../../CONTEXT.md#section-batch)
 - [Playhead anchor](../../../CONTEXT.md#playhead-anchor)
 - [Workspace](../../../CONTEXT.md#workspace)
 - [Workspace list](../../../CONTEXT.md#workspace-list)
 - [Audiobookshelf library](../../../CONTEXT.md#audiobookshelf-library)
+- [Subsonic Service](../../../CONTEXT.md#subsonic-service)
 - [Podcast](../../../CONTEXT.md#podcast)
 - [Emby homevideos feed view](../../../CONTEXT.md#emby-homevideos-feed-view)
 - [Feeds Service / Feeds tab](../../../CONTEXT.md#feeds-service--feeds-tab)
@@ -86,15 +98,18 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window. I
 - [Library playback panel](../../../CONTEXT.md#library-playback-panel)
 - [Group heading](../../../CONTEXT.md#group-heading)
 - [Structural row](../../../CONTEXT.md#structural-row)
+- [Music row](../../../CONTEXT.md#music-row)
 - [Management Service](../../../CONTEXT.md#management-service)
 - [daemon-disconnect-handling](../daemon-disconnect-handling/spec.md)
 - [emby-favourites](../emby-favourites/spec.md)
 - [gui-drag-and-drop](../gui-drag-and-drop/spec.md)
+- [gui-ebook-reader](../gui-ebook-reader/spec.md)
 - [gui-library-summary-panel](../gui-library-summary-panel/spec.md)
 - [gui-library-layouts](../gui-library-layouts/spec.md)
 - [gui-navigation-rail](../gui-navigation-rail/spec.md)
 - [gui-pin-window](../gui-pin-window/spec.md)
 - [gui-queue-chooser](../gui-queue-chooser/spec.md)
+- [gui-snapcast-screen](../gui-snapcast-screen/spec.md)
 - [gui-settings-screen](../gui-settings-screen/spec.md)
 - [gui-toasts](../gui-toasts/spec.md)
 - [gui-tree-navigation](../gui-tree-navigation/spec.md)
@@ -107,7 +122,6 @@ Defines the GUI Client: a Client that presents mbv in a native desktop window. I
 - [32 A section mark covers every source that can change the section](../../../docs/invariants/32-section-marks-cover-their-sources.md)
 - [33 A click never costs the window its keyboard](../../../docs/invariants/33-window-keyboard-survives-a-click.md)
 - [38 A repeated GUI shape has one mechanics owner](../../../docs/invariants/38-repeated-gui-shapes-have-one-mechanics-owner.md)
-- [gui-ebook-reader](../gui-ebook-reader/spec.md)
 
 ## Requirements
 
@@ -2270,6 +2284,47 @@ A track row of the artist page and of the album Hero's tracklist SHALL show the 
 
 - **WHEN** the Hero shows a picked album
 - **THEN** its tracklist shows the album's track rows, no album header, and no column header row
+
+### Requirement: An event updates every section that shows its content
+
+When a Service event, an Owner event (including a playback status update), or a reader report changes content that the window shows, the Client core SHALL wake immediately and send every section that shows that content in the update that follows. The update SHALL NOT wait for a user input and SHALL NOT wait for a fixed polling interval. An event or request that changes no shown content SHALL send no section.
+
+#### Scenario: The Snapserver connection is lost while the Snapcast screen is open
+
+- **GIVEN** the Snapcast screen is open and shows groups
+- **WHEN** the connection to the Snapserver is lost and the user gives no input
+- **THEN** the screen shows the Service state and no groups
+
+#### Scenario: The Snapserver answers while its Settings page is open
+
+- **GIVEN** the Settings screen shows the Snapcast Service's page
+- **WHEN** the Snapserver becomes Ready and the user gives no input
+- **THEN** the page shows the Ready state
+- **AND** the setup form that the attempt kept open closes
+
+#### Scenario: An Owner playback status update changes volume or playhead position
+
+- **GIVEN** playback is active on the Owner process and the window is open
+- **WHEN** the Owner process reports a playback status update whose volume changed or whose position drifted beyond the re-anchor tolerance, and the user gives no input
+- **THEN** the window receives the updated playback state without waiting for a user input or a polling timer
+
+#### Scenario: The user reads and closes a book
+
+- **GIVEN** the Books destination shows a book's detail
+- **WHEN** the user opens the book, reads further, and closes the reader
+- **THEN** the detail shows the recorded progress with no further input
+
+#### Scenario: A downloaded book opens
+
+- **GIVEN** the user pressed Read and the book downloads
+- **WHEN** the download completes and the user gives no input
+- **THEN** the reader opens with the book
+
+#### Scenario: A found item lands while the Snapcast screen is open
+
+- **GIVEN** the Snapcast screen is open and a Find in Library request waits for its Service
+- **WHEN** the Service answers
+- **THEN** the Snapcast screen closes and the Library shows the item in one update
 
 ### Requirement: The window updates only the sections that changed
 
