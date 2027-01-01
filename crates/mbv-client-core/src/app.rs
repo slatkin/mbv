@@ -65,7 +65,6 @@ mod queue_footer_projection;
 pub mod queue_playback_projection;
 mod queue_summary_projection;
 mod queue_surface;
-mod snapcast_view;
 pub mod state;
 mod status_bar_projection;
 mod version_rows;
@@ -95,7 +94,6 @@ pub use self::queue_playback_projection::{
 };
 pub use self::queue_summary_projection::{QueueEndOffsets, QueueSummaryProjection};
 pub use self::queue_surface::QueueSurfaceProjection;
-pub use self::snapcast_view::{SnapClientView, SnapGroupView, SnapStreamView, SnapcastView};
 pub use self::state::app_struct::App;
 pub use self::state::audio_output::AudioOutputAvailability;
 pub use self::state::focus_window::WindowFocusRequest;

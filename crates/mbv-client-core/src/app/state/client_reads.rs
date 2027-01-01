@@ -154,7 +154,7 @@ impl App {
     }
 
     /// The Snapcast Service state alone: the command gate's read, which never
-    /// clones the held server snapshot `snapcast_view` carries.
+    /// reads no part of the held server snapshot.
     #[must_use]
     pub fn snapcast_state(&self) -> ServiceState {
         self.snapcast_runtime.gate.state
@@ -163,8 +163,8 @@ impl App {
     /// This machine's Snapclient identity (`mbv-` and the host name): the id
     /// the local Owner's Snapclient registers under, so the Snapcast screen
     /// marks its row and knows when that Snapclient is not connected. The
-    /// runtime read it once at construction; the projection reads the cached
-    /// copy, so a section batch costs no `/proc` read.
+    /// runtime read it once at construction; the frame reads the cached copy,
+    /// so a section batch costs no `/proc` read.
     #[must_use]
     pub fn snapcast_this_machine_id(&self) -> &str {
         &self.snapcast_runtime.this_machine_id

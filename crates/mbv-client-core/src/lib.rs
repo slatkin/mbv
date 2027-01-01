@@ -24,8 +24,7 @@ pub use self::app::{
     PlaybackIntent, PlaybackTargetChoice, PlayerEventDrain, QueueCardArtwork, QueueEndOffsets,
     QueueFooterProjection, QueuePlaybackProjection, QueueSummaryProjection, QueueSurfaceProjection,
     RemoteControlTarget, RouterNow, RouterOutcome, RouterOverlayState, RouterPlaybackState,
-    RouterSnapshot, ShellCommand, SnapClientView, SnapGroupView, SnapStreamView,
-    SnapcastMoveTarget, SnapcastView, StartupWorkerDrain, StatusBarProjection,
+    RouterSnapshot, ShellCommand, SnapcastMoveTarget, StartupWorkerDrain, StatusBarProjection,
     StreamControlCommand, TrackChip, TrackChips, TrackChoice, VisualIntent, WindowFocusRequest,
     WindowVideoCoreRequest,
 };
