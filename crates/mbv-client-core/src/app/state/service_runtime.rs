@@ -547,6 +547,14 @@ impl SnapcastRuntime {
         tag == self.worker_tag && self.worker_generation == Some(self.gate.generation())
     }
 
+    /// The token of the current worker start: the tag a worker event carries
+    /// to apply. Read by the test seam that lands a Snapcast event.
+    #[cfg(any(test, feature = "test"))]
+    #[must_use]
+    pub(in crate::app) fn worker_tag(&self) -> u64 {
+        self.worker_tag
+    }
+
     /// Re-adopt the still-running worker after a failed or cancelled
     /// re-setup: the worker never stopped, so its events are current again
     /// under the generation the attempt left behind. No-op without a

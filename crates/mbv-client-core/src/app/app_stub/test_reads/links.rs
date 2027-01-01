@@ -14,6 +14,7 @@ use crate::app::dispatch::session::switch::RemoteExit;
 use crate::app::inbox::{AppEvent, LinkId};
 use mbv_ctrl::CtrlCmd;
 use mbv_remote_player::RemoteEvent;
+use mbv_snapcast::SnapcastEvent;
 use std::sync::mpsc;
 
 impl App {
@@ -114,6 +115,25 @@ impl App {
     #[must_use]
     pub fn took_pinned_window_report_on_home_for_test(&mut self, pinned: bool) -> bool {
         HOME_COMMANDS.with(|slot| took_pinned_window_report(slot, pinned))
+    }
+
+    /// Put `event` in the mailbox under the current Snapcast worker start's
+    /// token, as the worker sends it, so the next worker phase applies it
+    /// (design D9). Sent on the calling thread; no socket opens.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the core's mailbox holds no receiver.
+    #[cfg(any(test, feature = "test"))]
+    #[doc(hidden)]
+    pub fn land_snapcast_event_for_test(&self, event: SnapcastEvent) {
+        assert!(
+            self.inbox.sender().send(AppEvent::Snapcast {
+                tag: self.snapcast_runtime.worker_tag(),
+                event: Box::new(event),
+            }),
+            "the core mailbox holds a receiver"
+        );
     }
 
     /// Put a `StatusUpdated` of the active link in the mailbox, as the active
