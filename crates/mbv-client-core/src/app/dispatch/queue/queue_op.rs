@@ -233,7 +233,8 @@ impl App {
     }
 
     /// Pump `link`'s events until `match_event` accepts one, `bound` expires,
-    /// or the link ends with `RemoteDisconnected` or `DaemonShutdownAnnounced`.
+    /// or the link ends with `RemoteDisconnected`, `DaemonShutdownAnnounced`,
+    /// or `GuiWindowAlreadyOpen`.
     /// The events of `link` already in `deferred` come first, in order, with
     /// the handling of a new event, so an older snapshot is never adopted
     /// after the answer. Then the mailbox is read until the deadline. An
@@ -332,7 +333,9 @@ impl App {
     ) -> PumpStep<T> {
         if matches!(
             player,
-            PlayerEvent::RemoteDisconnected(_) | PlayerEvent::DaemonShutdownAnnounced
+            PlayerEvent::RemoteDisconnected(_)
+                | PlayerEvent::DaemonShutdownAnnounced
+                | PlayerEvent::GuiWindowAlreadyOpen
         ) {
             return PumpStep::Ended(player);
         }
