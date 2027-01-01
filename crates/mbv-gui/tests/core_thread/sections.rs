@@ -2,14 +2,18 @@
 //! a tick sends the sections it changed, each under its revision, and nothing
 //! else.
 
+use mbv_client_core::state::events::LibraryFindTarget;
 use mbv_client_core::{
     App, LibraryFetchEvent, stub_app_with_completed_emby_startup_and_contents, stub_app_with_queue,
 };
 use mbv_emby_model::EmbyItem;
 use mbv_emby_model::test_support::make_item;
+use mbv_gui::art::ArtRequest;
+use mbv_gui::bridge::layout::{LayoutReport, LayoutSize};
 use mbv_gui::bridge::library::GuiLibraryCommand;
 use mbv_gui::bridge::sections::GuiSectionBatch;
 use mbv_gui::core_thread::CoreInput;
+use mbv_gui::gui_core::GuiSnapcastCommand;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
 use mbv_gui::sections::Section;
 use mbv_music_model::{MusicAlbum, MusicLibraryRef, MusicService};
@@ -19,10 +23,16 @@ use mbv_ui_model::search_sidebar::{GlobalSearchHit, SearchScope, SearchService};
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 use rstest::rstest;
 
-use crate::{TestCore, queue_key, test_core, test_core_with, test_emby_client};
+use crate::{
+    TestCore, playing_core_with_commands, queue_key, test_core, test_core_with, test_emby_client,
+};
 
 /// The Music library the fixtures seed (`seed_gui_music_library_for_test`).
 const MUSIC_LIB: &str = "lib-music";
+
+/// One second of playback in Emby ticks (10 million per second), the unit the
+/// playhead reports.
+const SECOND: i64 = 10_000_000;
 
 /// After a batch, `sync` re-sends every present section at the revision it
 /// held (design D4) — except the playhead (design D5): its value is a
@@ -95,6 +105,9 @@ fn carried_gated(batch: &GuiSectionBatch) -> Vec<Section> {
         ),
         (Section::Search, batch.search.is_some()),
         (Section::Settings, batch.settings.is_some()),
+        (Section::Playlists, batch.playlists.is_some()),
+        (Section::Snapcast, batch.snapcast.is_some()),
+        (Section::Reader, batch.reader.is_some()),
     ]
     .into_iter()
     .filter_map(|(section, carried)| carried.then_some(section))
@@ -254,4 +267,97 @@ fn a_landed_client_result_sends_the_library_section() {
             .gui_group_album_ids_for_test(0, "grp-hiphop"),
         Some(vec!["alb-new".to_owned()])
     );
+}
+
+/// An Owner status whose playing position drifted (`event-driven-core-mailbox`
+/// D9): the landed status, with no input, arms the step's collect, and the
+/// playhead anchor re-adopts the drifted position. No gated section moves.
+#[test]
+fn an_owner_status_with_a_drifted_position_sends_the_playhead_with_no_input() {
+    let (mut test, _cmd_rx) = playing_core_with_commands(3);
+    assert!(test.core.step());
+    test.next_batch();
+
+    test.core
+        .app()
+        .set_playing_position_for_test(5 * SECOND, false);
+    test.core.app().land_owner_status_for_test();
+    assert!(test.core.step());
+
+    let batch = test.next_batch();
+    assert!(batch.playhead.is_some());
+    assert_eq!(carried_gated(&batch), Vec::<Section>::new());
+}
+
+/// `CoreInput::Art` and `CoreInput::Layout` skip `SectionLedger::collect()`
+/// (`event-driven-core-mailbox` D9). A playhead drift is pending, and only a
+/// collect sends it: neither input sends a batch, and the `Sync` that follows
+/// runs a collect and sends the playhead.
+#[test]
+fn art_and_layout_inputs_skip_the_section_collect() {
+    let (mut test, _cmd_rx) = playing_core_with_commands(3);
+    assert!(test.core.step());
+    test.next_batch();
+
+    test.core
+        .app()
+        .set_playing_position_for_test(5 * SECOND, false);
+    let art = ArtRequest {
+        path: String::new(),
+        reply: Box::new(|_| {}),
+    };
+    test.tx.send(CoreInput::Art(art)).unwrap();
+    assert!(test.core.step());
+    test.batches.try_recv().unwrap_err();
+
+    let layout = LayoutReport {
+        lists: Vec::new(),
+        container_size: LayoutSize::default(),
+    };
+    test.tx.send(CoreInput::Layout(layout)).unwrap();
+    assert!(test.core.step());
+    test.batches.try_recv().unwrap_err();
+
+    test.tx.send(CoreInput::Sync).unwrap();
+    assert!(test.core.step());
+    assert!(test.next_batch().playhead.is_some());
+}
+
+/// Regression for `event-driven-core-mailbox` (D7, fact 5): a library find
+/// closes an open Snapcast screen in the batch that carries the find. The find
+/// runs in the Library build, and `Snapcast` adopts after `Library`, so the
+/// Snapcast section the batch sends already shows the closed screen.
+#[test]
+fn a_library_find_closes_an_open_snapcast_screen_in_the_same_batch() {
+    let mut test = test_core_with(empty_app());
+    seed_empty_group_albums(&mut test);
+    test.tx
+        .send(CoreInput::Snapcast(GuiSnapcastCommand::Toggle))
+        .unwrap();
+    assert!(test.core.step());
+    let opened = test
+        .next_batch()
+        .snapcast
+        .expect("the first batch carries the Snapcast section");
+    assert!(opened.value.screen_open);
+
+    test.core
+        .app_mut()
+        .seed_pending_library_find_for_test(LibraryFindTarget::Music {
+            service: MusicService::Emby,
+            lib_idx: 0,
+            group_id: None,
+            artist_id: None,
+            artist_name: None,
+            album_id: None,
+            track_id: None,
+        });
+    test.core.mark_library_landing_for_test();
+    assert!(test.core.step());
+
+    let closed = test
+        .next_batch()
+        .snapcast
+        .expect("the find's batch carries the Snapcast section");
+    assert!(!closed.value.screen_open);
 }
