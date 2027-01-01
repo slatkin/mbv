@@ -68,8 +68,8 @@ pub enum Section {
     Playlists,
     Snapcast,
     /// The reader's own section (change `add-opds-ebook-reader`, design D4). A
-    /// compared section: the reader's commands land on the core and no drain
-    /// names it, so it is built at every collect.
+    /// gated section (design D7 of `event-driven-core-mailbox`): each writer of
+    /// its sources marks it, at its input or its origin.
     Reader,
     /// Every GUI list's marks but the Queue's. A compared section: a press
     /// moves a mark and no drain names it, so it is built at every collect.
@@ -84,6 +84,8 @@ const GATED_SECTIONS: &[Section] = &[
     Section::Search,
     Section::Settings,
     Section::Playlists,
+    Section::Snapcast,
+    Section::Reader,
 ];
 
 /// What one [`SectionLedger::collect`] reads: the GUI core whose read-only
@@ -207,13 +209,14 @@ pub struct SectionLedger {
     settings: Slot<Option<GuiSettingsFrame>>,
     /// The Playlists screen's list frame, `None` while the screen is closed.
     playlists: Slot<Option<GuiListFrame>>,
-    /// The Snapcast rows' frame. The Snapcast runtime drains in the Client
-    /// core's run loop, outside the GUI's drain hooks, so this section is
-    /// compared like the toast cards: it rebuilds at every collect.
+    /// The Snapcast rows' frame. A gated section (design D7 of
+    /// `event-driven-core-mailbox`): the Snapcast origin and the screen's writers
+    /// mark it. It adopts after `Library`, because the Library build can close
+    /// the screen.
     snapcast: Slot<GuiSnapcastFrame>,
-    /// The reader's own section (design D4): the book the reader has open.
-    /// Compared at every collect, like the toast cards: the reader's commands write
-    /// the core and no drain names it.
+    /// The reader's own section (design D4): the book the reader has open. A
+    /// gated section (design D7 of `event-driven-core-mailbox`): the reader's
+    /// commands, the Library origin, and the startup origin mark it.
     reader: Slot<Option<GuiReaderFrame>>,
     /// Every GUI list's marks but the Queue's. Compared at every collect, like the
     /// toast cards: a press writes the store and no deadline or drain names it.
@@ -450,13 +453,6 @@ impl SectionLedger {
                 .map(GuiOverlayFrame::from),
         );
         let artwork = card_artwork_ref(&core.app_mut().queue_card_artwork());
-        // The Snapcast screen's frame, read once: the art request and the
-        // adopted section read the same value, so they cannot disagree inside
-        // one step. The screen's rows name the Snapserver's art URLs, and the
-        // cache fetches them while the Settings screen shows the section
-        // (design D8 of `add-snapcast-service`).
-        let snapcast = core.gui_snapcast_frame();
-        core.gui_snapcast_request_stream_art(&snapcast);
         let app = core.app();
         // The GUI-only fact (gui-art-player-overlay design D5): the auto-hide
         // preference the core owns. A core read.
@@ -491,9 +487,16 @@ impl SectionLedger {
         // them (design D5).
         self.playhead_anchor
             .sample(&mut self.playhead, &playback, queue, now);
-        self.snapcast.adopt(snapcast);
-        self.reader.adopt(core.gui_reader_frame());
         self.adopt_marked_gated(core, &marked);
+        // The Snapcast stream art (design D7 of `event-driven-core-mailbox`): the
+        // request reads the value the Snapcast slot holds, on every collect, so an
+        // evicted or interrupted image gets its retry, and no frame is built for it.
+        // The screen's rows name the Snapserver's art URLs, and the cache fetches
+        // them while the Settings screen shows the section (design D8 of
+        // `add-snapcast-service`).
+        if let Some(frame) = self.snapcast.value.as_ref() {
+            core.gui_snapcast_request_stream_art(frame);
+        }
         // The marks section (every GUI list but the Queue): the store drops a
         // mark whose row the window no longer paints, so a refresh or a closed
         // subtree cannot leave a selection nothing acts on.
@@ -529,6 +532,14 @@ impl SectionLedger {
             audit_clean(Section::Library, &self.library, &pass.neutral);
             audit_clean(Section::Library, &self.row_menu, &pass.row_menu);
         }
+        if !marked.contains(&Section::Snapcast) {
+            let snapcast = core.gui_snapcast_frame();
+            audit_clean(Section::Snapcast, &self.snapcast, &snapcast);
+        }
+        if !marked.contains(&Section::Reader) {
+            let reader = core.gui_reader_frame();
+            audit_clean(Section::Reader, &self.reader, &reader);
+        }
         if !marked.contains(&Section::Search) {
             let search = core.gui_search_list_frame();
             audit_clean(Section::Search, &self.search, &search);
@@ -560,6 +571,14 @@ impl SectionLedger {
                     self.library.value.as_ref().and_then(Option::as_ref),
                 );
             }
+        }
+        // `Snapcast` adopts after `Library`: the Library build can close the
+        // Snapcast screen (fact 5 of `event-driven-core-mailbox`).
+        if marked.contains(&Section::Snapcast) {
+            self.snapcast.adopt(core.gui_snapcast_frame());
+        }
+        if marked.contains(&Section::Reader) {
+            self.reader.adopt(core.gui_reader_frame());
         }
         if marked.contains(&Section::Search) {
             self.search.adopt(core.gui_search_list_frame());

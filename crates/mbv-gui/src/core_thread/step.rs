@@ -291,8 +291,12 @@ impl CoreThread {
                     // The reader's request (change `add-opds-ebook-reader`,
                     // design D8): a reported position records against the book
                     // the reader has open, and a close drops it, so the reader
-                    // section's next build carries the change.
+                    // section's next build carries the change. The Books Hero
+                    // reads the same progress, so the Library section marks too
+                    // (design D6 and D7 of `event-driven-core-mailbox`).
                     outcome.state_changed = true;
+                    self.ledger.mark(Section::Reader);
+                    self.ledger.mark(Section::Library);
                     self.core.apply_gui_reader_command(command);
                 }
                 CoreInput::Pin(command) => {
