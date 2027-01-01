@@ -16,7 +16,6 @@
 use std::cell::RefCell;
 use std::hint::black_box;
 use std::rc::Rc;
-use std::sync::mpsc;
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use dioxus_native::prelude::*;
@@ -27,7 +26,7 @@ use mbv_gui::bridge::frame::list::{
     GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use mbv_gui::bridge::keys::{DomKey, DomModifiers};
-use mbv_gui::core_thread::CoreInput;
+use mbv_gui::core_thread::{CoreInputSender, TestInputReceiver, test_input_channel};
 use mbv_gui::window::channel::CoreLink;
 use mbv_gui::window::components::list::ListRow;
 use mbv_gui::window::components::list::library::route_library_list_key;
@@ -177,7 +176,7 @@ struct Mounted {
     states: ListStates,
     link: CoreLink,
     /// The receiving end of the core link, held so the channel stays open.
-    _received: mpsc::Receiver<CoreInput>,
+    _received: TestInputReceiver,
     id: GuiListId,
 }
 
@@ -186,7 +185,7 @@ struct Mounted {
 /// fixture's painted layout, which the scope publishes once.
 #[derive(Clone)]
 struct MountProps {
-    tx: mpsc::Sender<CoreInput>,
+    tx: CoreInputSender,
     captured: Rc<RefCell<Option<(ListStates, CoreLink)>>>,
     id: GuiListId,
     open: Vec<GuiRowKey>,
@@ -208,7 +207,7 @@ fn layout(frame: &GuiListFrame) -> RowLayout {
 /// prime the list's slot, open every node, publish the painted layout once, and
 /// extract the clones.
 fn mounted(frame: &GuiListFrame, open: &[GuiRowKey]) -> Mounted {
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let (tx, rx) = test_input_channel();
     let captured: Rc<RefCell<Option<(ListStates, CoreLink)>>> = Rc::new(RefCell::new(None));
     let props = MountProps {
         tx,

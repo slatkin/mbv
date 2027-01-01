@@ -4,10 +4,10 @@
 //! mounts a headless document over a recording clock and a core channel, so it
 //! opens no window and waits for nothing.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::channel;
 
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -413,7 +413,7 @@ fn scrolled() -> ProgressReport {
 /// instead of moving it back. Every scroll after it waits out the idle window.
 #[test]
 fn a_readers_first_movement_reaches_the_core_at_once() {
-    let (core, arriving) = channel();
+    let (core, arriving) = test_input_channel();
     let (doc, facts) = mounted_sink(CoreLink::new(core));
     let report = facts.report;
 
@@ -434,7 +434,7 @@ fn a_readers_first_movement_reaches_the_core_at_once() {
 /// that position, because the reader's first movement already reported.
 #[test]
 fn a_reader_a_screen_replaces_reports_the_position_that_waited() {
-    let (core, arriving) = channel();
+    let (core, arriving) = test_input_channel();
     let (mut doc, facts) = mounted_sink(CoreLink::new(core));
     let report = facts.report;
     doc.vdom.in_runtime(move || report.call(scrolled()));

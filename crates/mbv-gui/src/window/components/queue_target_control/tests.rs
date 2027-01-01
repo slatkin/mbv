@@ -3,9 +3,9 @@
 //! output device of mbv's audio under its label, takes no press of its own, and
 //! the chooser lists no output device as a row.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
@@ -17,7 +17,7 @@ use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiQueuePlayback, GuiTargetChoice, GuiTargetKey, GuiTransportAvailability,
 };
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInputSender, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use crate::window::sections::Sections;
 use crate::window::test_fixture::poll_until_idle;
@@ -26,7 +26,7 @@ use crate::window::test_fixture::poll_until_idle;
 /// section stores leave through.
 #[derive(Clone)]
 struct FixtureProps {
-    sender: Sender<CoreInput>,
+    sender: CoreInputSender,
     handle: Rc<RefCell<Option<Sections>>>,
 }
 
@@ -47,13 +47,13 @@ fn target_control_app(props: FixtureProps) -> Element {
 struct Fixture {
     doc: DioxusDocument,
     /// Held so the link's sends land: this test reads no send.
-    _receiver: Receiver<CoreInput>,
+    _receiver: TestInputReceiver,
 }
 
 impl Fixture {
     /// The mounted control, with an open chooser whose rows are `choices`.
     fn with_chooser(choices: Vec<GuiTargetChoice>) -> Self {
-        let (sender, receiver) = channel();
+        let (sender, receiver) = test_input_channel();
         let handle: Rc<RefCell<Option<Sections>>> = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(

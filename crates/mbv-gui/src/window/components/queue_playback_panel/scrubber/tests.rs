@@ -8,9 +8,9 @@
 //! test dispatches real Blitz pointer events. The clocks are the injected
 //! recorders (D10); no test waits.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -29,7 +29,7 @@ use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiPlayhead, GuiQueuePlayback, GuiTransportAvailability,
 };
 use crate::bridge::intent::GuiPointerGesture;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use crate::window::clock::Clock;
 use crate::window::components::gesture::DragGesture;
@@ -95,7 +95,7 @@ struct FixtureProps {
     /// The wall clock the playhead's finish times read.
     wall_ms: i64,
     /// The core channel the scrubber's acts leave through.
-    core: Sender<CoreInput>,
+    core: CoreInputSender,
     handle: Rc<RefCell<Option<FixtureHandles>>>,
 }
 
@@ -136,7 +136,7 @@ struct Fixture {
     doc: DioxusDocument,
     sections: Sections,
     playhead: Playhead,
-    core: Receiver<CoreInput>,
+    core: TestInputReceiver,
 }
 
 impl Fixture {
@@ -215,7 +215,7 @@ fn built() -> Fixture {
     // The wall clock at 20:57:40 local, so a 200 s item at its 60th second
     // finishes at exactly 21:00 (the test's TEST_WALL).
     let handle = Rc::new(RefCell::new(None));
-    let (core, core_receiver) = channel();
+    let (core, core_receiver) = test_input_channel();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             scrubber_app,

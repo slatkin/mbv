@@ -23,14 +23,13 @@ mod wiring;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::{
     GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
     GuiSnapcastThisMachineFrame,
 };
-use crate::core_thread::CoreInput;
+use crate::core_thread::test_input_channel;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -79,7 +78,7 @@ fn screen(props: Props) -> Element {
     let states = use_hook(ListStates::new);
     built.borrow_mut().replace(states.clone());
     provide_context(states);
-    let (sender, _receiver) = mpsc::channel::<CoreInput>();
+    let (sender, _receiver) = test_input_channel();
     provide_context(CoreLink::new(sender));
     // A right press keeps the pointer point its menu paints at here, as the
     // app's root scope does.

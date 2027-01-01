@@ -3,22 +3,22 @@
 //! once, and no point is resolved for it, and a mark slot's painted name. The
 //! band's slots are data, so no test here opens a window or waits.
 
-use std::sync::mpsc::{Sender, channel};
+use crate::core_thread::test_input_channel;
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::intent::{GuiPointerAct, GuiPointerGesture};
 use crate::bridge::layout::{QueuePlaybackTargetId, RegionTarget};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender};
 use crate::window::channel::{CoreLink, press_act};
 use crate::window::components::bar::{Bar, BarLook, BarMark, BarSlot};
 use crate::window::service_mark::ServiceMark;
 
 /// Build the bar's press in a mounted scope — `Callback::new` needs one — and
 /// call it once. A control that reports no press sends nothing.
-fn press_once(sender: Sender<CoreInput>, target: RegionTarget) {
+fn press_once(sender: CoreInputSender, target: RegionTarget) {
     let mut vdom = VirtualDom::new_with_props(
-        |(sender, target): (Sender<CoreInput>, RegionTarget)| {
+        |(sender, target): (CoreInputSender, RegionTarget)| {
             if let Some(press) = press_act(Some(CoreLink::new(sender)), target) {
                 press.call(());
             }
@@ -33,7 +33,7 @@ fn press_once(sender: Sender<CoreInput>, target: RegionTarget) {
 /// the target it painted and the press gesture — to the core exactly once.
 #[test]
 fn a_bar_press_sends_the_act_of_the_target_it_painted() {
-    let (sender, receiver) = channel();
+    let (sender, receiver) = test_input_channel();
     let target = RegionTarget::QueuePlayback(QueuePlaybackTargetId::Collapse);
 
     press_once(sender, target.clone());

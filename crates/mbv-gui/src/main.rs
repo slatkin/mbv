@@ -17,8 +17,8 @@ use mbv_ctrl::OwnerAction;
 use mbv_desktop::launch::notify;
 use mbv_gui::attach::AttachFailure;
 use mbv_gui::core_thread::{
-    CoreInput, FocusWindowSink, PinnedWindowRequest, PinnedWindowSink, QuitSink, SectionSink,
-    StopVideoRouteSink, WindowVideoSink,
+    CoreInput, CoreInputSender, FocusWindowSink, PinnedWindowRequest, PinnedWindowSink, QuitSink,
+    SectionSink, StopVideoRouteSink, WindowVideoSink,
 };
 use mbv_gui::window::app::App;
 use mbv_gui::window::channel::WindowEvent;
@@ -201,7 +201,7 @@ fn main() {
     // The attach outcome (`gui-attach-before-window` design D1, D2): the core
     // thread attaches before any window exists, and this launch blocks for it
     // here, before the clock and the window.
-    wait_for_attach(&core.attach);
+    let input = wait_for_attach(&core.attach);
     // The window's clocks (D10): the timer thread and the frame gate. The
     // root's drain task routes a passed timer to the surface that asked for
     // it, and the playhead gates its frames.
@@ -209,7 +209,7 @@ fn main() {
     launch(
         App,
         event_loop,
-        core.input.clone(),
+        input.clone(),
         events,
         event_receiver,
         clock,
@@ -221,7 +221,7 @@ fn main() {
     // persists its state, and the join would otherwise let the process exit
     // under a teardown still in flight. The core may have ended already, so a
     // failed send is expected.
-    let _ = core.input.send(CoreInput::Close);
+    let _ = input.send(CoreInput::Close);
     join_core(core.join);
 }
 
@@ -232,14 +232,15 @@ fn main() {
 /// an Owner that never comes; a closed channel means the thread panicked,
 /// which its panic hook already reported. Neither path joins the thread
 /// (design D1): `join_core` exits 1 on a panicked thread before any report
-/// runs.
-fn wait_for_attach(outcome: &Receiver<Result<(), AttachFailure>>) {
+/// runs. The returned sender is the window's input path into the core thread.
+fn wait_for_attach(outcome: &Receiver<Result<CoreInputSender, AttachFailure>>) -> CoreInputSender {
     match outcome.recv() {
-        Ok(Ok(())) => {
+        Ok(Ok(input)) => {
             startup_mark!(
                 "gui.startup.attached",
                 "the core thread holds the App; the window opens"
             );
+            input
         }
         Ok(Err(failure)) => refuse_launch(&failure.to_string()),
         Err(_) => refuse_launch("the core thread ended before the attach"),

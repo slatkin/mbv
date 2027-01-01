@@ -7,9 +7,9 @@
 //! stream press. The volume slider's pointer map is pure, so its range needs no
 //! layout. No test opens a window, types into a field, or waits.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -21,7 +21,7 @@ use super::controls::{
     press_snapcast_row,
 };
 use crate::bridge::frame::list::GuiRowKey;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
 use crate::window::input::slider_value_at;
@@ -35,7 +35,7 @@ type Built = Rc<RefCell<Option<SnapcastControls>>>;
 
 /// The root's properties: the core's sender, the built controls, the marked
 /// Snapclients, and the open rename draft.
-type Props = (Sender<CoreInput>, Built, Vec<String>, Option<RenameDraft>);
+type Props = (CoreInputSender, Built, Vec<String>, Option<RenameDraft>);
 
 /// The root: it builds the controls in its own scope, where their callbacks
 /// find their owner, and hands them to the test.
@@ -67,7 +67,7 @@ struct Fixture {
     /// lives as long as the fixture.
     _doc: DioxusDocument,
     controls: SnapcastControls,
-    receiver: Receiver<CoreInput>,
+    receiver: TestInputReceiver,
 }
 
 impl Fixture {
@@ -77,7 +77,7 @@ impl Fixture {
 
     /// A fixture over a screen holding `marked` and the open `rename` draft.
     fn window(marked: Vec<String>, rename: Option<RenameDraft>) -> Self {
-        let (sender, receiver) = channel();
+        let (sender, receiver) = test_input_channel();
         let built: Built = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(controls_root, (sender, Rc::clone(&built), marked, rename)),

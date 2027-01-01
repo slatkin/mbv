@@ -9,10 +9,10 @@
 //! quantized steps that share one page, and the resource cache's bound. No test
 //! opens a window or sleeps, and every book fixture is built in memory.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::io::{Cursor, Write as _};
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 
 use blitz_dom::Document as _;
@@ -29,7 +29,7 @@ use zip::write::SimpleFileOptions;
 use super::{ArtEvent, MbvNetProvider, NetLoads};
 use crate::art::{ArtRequest, ArtResponse};
 use crate::book::{BookResourceHost, page_url, resource_url};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, TestInputReceiver};
 use crate::window::channel::WindowEvent;
 
 /// The font URL the inline `@font-face` rule requests.
@@ -68,10 +68,10 @@ fn built_document(
     app: fn() -> Element,
 ) -> (
     DioxusDocument,
-    Receiver<CoreInput>,
+    TestInputReceiver,
     UnboundedReceiver<WindowEvent>,
 ) {
-    let (core, core_receiver) = channel();
+    let (core, core_receiver) = test_input_channel();
     let (events, event_receiver) = unbounded();
     let mut doc = DioxusDocument::new(
         VirtualDom::new(app),
@@ -85,7 +85,7 @@ fn built_document(
 }
 
 /// The one art request the core received.
-fn art_request(core: &Receiver<CoreInput>) -> ArtRequest {
+fn art_request(core: &TestInputReceiver) -> ArtRequest {
     match core.try_recv() {
         Ok(CoreInput::Art(request)) => request,
         other => panic!("the image load reached the core as an art request: {other:?}"),
@@ -184,7 +184,7 @@ impl blitz_traits::net::NetProvider for Recording {
 /// the provider, so a font the binary bundles (task 2.1) loads in process.
 #[test]
 fn inline_font_face_is_requested_through_the_provider() {
-    let (core, _core_receiver) = channel();
+    let (core, _core_receiver) = test_input_channel();
     let (events, _event_receiver) = unbounded();
     let requested = Arc::new(Mutex::new(Vec::new()));
     let provider = Recording {
@@ -232,7 +232,7 @@ struct RetryProps {
 /// and the mount toggle.
 type RetryFixture = (
     DioxusDocument,
-    Receiver<CoreInput>,
+    TestInputReceiver,
     UnboundedReceiver<WindowEvent>,
     Arc<Mutex<Vec<String>>>,
     Signal<bool>,
@@ -241,7 +241,7 @@ type RetryFixture = (
 /// A document whose `img` loads through a recording provider, and the toggle
 /// that recreates its node.
 fn built_retry_document() -> RetryFixture {
-    let (core, core_receiver) = channel();
+    let (core, core_receiver) = test_input_channel();
     let (events, event_receiver) = unbounded();
     let requested = Arc::new(Mutex::new(Vec::new()));
     let provider = Recording {
@@ -471,7 +471,7 @@ impl BookNet {
     /// A provider whose book host is its own, with no window and no core, so
     /// only the `mbv-book` route answers.
     fn new() -> Self {
-        let (core, _core_receiver) = channel();
+        let (core, _core_receiver) = test_input_channel();
         let (events, _event_receiver) = unbounded();
         let provider = MbvNetProvider::new(core, events, NetLoads::new());
         let host = provider.book().clone();
@@ -692,7 +692,7 @@ struct PageProps {
 /// its raster, so a reader paints a page without parsing anything itself.
 #[test]
 fn a_comic_page_url_gives_an_img_node_its_raster() {
-    let (core, _core_receiver) = channel();
+    let (core, _core_receiver) = test_input_channel();
     let (events, _event_receiver) = unbounded();
     let provider = MbvNetProvider::new(core, events, NetLoads::new());
     let host = provider.book().clone();

@@ -11,11 +11,11 @@
 //! `tree-accordion-animated-toggles`), so the rows it grew paint their mark on the
 //! `li` beside the band's own facts.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_dom::UserAgentStylesheet;
@@ -29,7 +29,7 @@ use crate::bridge::frame::list::{
     GuiLetterFrame, GuiLettersFrame, GuiListFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::GuiListAct;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::list::LibraryTreeView;
@@ -231,7 +231,7 @@ struct TreeProps {
     frame: GuiListFrame,
     open: GuiRowKey,
     handles: Rc<RefCell<Option<ListStates>>>,
-    core: mpsc::Sender<CoreInput>,
+    core: CoreInputSender,
 }
 
 /// The mounted tree: the contexts a Library tree reads — its list states, the
@@ -306,7 +306,7 @@ pub(super) struct PaintedTree {
     /// The window's list map the tree reads and writes.
     states: ListStates,
     /// The acts the tree sent to the core.
-    core: mpsc::Receiver<CoreInput>,
+    core: TestInputReceiver,
 }
 
 /// The mounted tree, laid out with its scroller measured.
@@ -318,7 +318,7 @@ fn painted_tree() -> PaintedTree {
 /// scroller measured.
 pub(super) fn painted_tree_of(frame: GuiListFrame, open: GuiRowKey) -> PaintedTree {
     let handles = Rc::new(RefCell::new(None));
-    let (core, received) = mpsc::channel();
+    let (core, received) = test_input_channel();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             tree_app,

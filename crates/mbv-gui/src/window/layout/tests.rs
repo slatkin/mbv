@@ -9,10 +9,10 @@
 //! window lays out — at the mount, after a resize, after a change no trigger
 //! names, and when a frame resolved before the change.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
@@ -23,7 +23,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use super::{LayoutContribution, LayoutKey, LayoutReporter, container_resize, use_layout_reporter};
 use crate::art::ArtResponse;
 use crate::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, TestInputReceiver};
 use crate::window::arrangement::{GuiArrangement, QUEUE_PANEL_WIDTH_PX, library_arrangement};
 use crate::window::channel::CoreLink;
 use crate::window::net::{MbvNetProvider, NetLoads};
@@ -43,7 +43,7 @@ fn contribution(whole_rows: usize) -> LayoutContribution {
 #[derive(Default)]
 struct Handoff {
     reporter: Option<LayoutReporter>,
-    inputs: Option<mpsc::Receiver<CoreInput>>,
+    inputs: Option<TestInputReceiver>,
 }
 
 #[derive(Clone)]
@@ -54,7 +54,7 @@ struct ReporterProps {
 /// The root: builds the reporter over a channel the test reads.
 fn reporter_app(props: ReporterProps) -> Element {
     let ReporterProps { handoff } = props;
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = test_input_channel();
     provide_context(CoreLink::new(tx));
     let reporter = use_layout_reporter();
     let mut handoff = handoff.borrow_mut();
@@ -74,7 +74,7 @@ fn poll_until_idle(doc: &mut DioxusDocument) {
 }
 
 /// A document whose root built the reporter over a channel the test reads.
-fn built_reporter() -> (DioxusDocument, LayoutReporter, mpsc::Receiver<CoreInput>) {
+fn built_reporter() -> (DioxusDocument, LayoutReporter, TestInputReceiver) {
     let handoff = Rc::new(RefCell::new(Handoff::default()));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
@@ -100,7 +100,7 @@ fn built_reporter() -> (DioxusDocument, LayoutReporter, mpsc::Receiver<CoreInput
 }
 
 /// The last merged report the reporter sent, draining the channel.
-fn last_layout(inputs: &mpsc::Receiver<CoreInput>) -> LayoutReport {
+fn last_layout(inputs: &TestInputReceiver) -> LayoutReport {
     let mut last = None;
     for input in inputs.try_iter() {
         if let CoreInput::Layout(report) = input {
@@ -414,7 +414,7 @@ fn image_app(props: ImageProps) -> Element {
 struct ImageWindow {
     doc: DioxusDocument,
     loads: NetLoads,
-    core: mpsc::Receiver<CoreInput>,
+    core: TestInputReceiver,
     container: Signal<LayoutSize>,
 }
 
@@ -424,7 +424,7 @@ impl ImageWindow {
     /// one.
     fn built() -> Self {
         let handoff = Rc::new(RefCell::new(ImageHandoff::default()));
-        let (core, core_receiver) = mpsc::channel();
+        let (core, core_receiver) = test_input_channel();
         let (events, _event_receiver) = futures_channel::mpsc::unbounded();
         let loads = NetLoads::new();
         let mut doc = DioxusDocument::new(

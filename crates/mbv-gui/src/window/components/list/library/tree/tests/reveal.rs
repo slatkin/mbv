@@ -5,12 +5,11 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc;
 
 use dioxus_native::prelude::*;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiListReveal, GuiRowKey};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInputSender, test_input_channel};
 use crate::window::channel::CoreLink;
 use crate::window::list_states::ListStates;
 
@@ -27,7 +26,7 @@ use super::key;
 fn a_list_reveal_reopens_and_clears_filter_on_a_visited_tree() {
     type Outcome = Rc<RefCell<(Vec<GuiRowKey>, String, Vec<GuiRowKey>, Vec<GuiRowKey>)>>;
     let frame = collection_frame();
-    let (tx, _rx) = mpsc::channel::<CoreInput>();
+    let (tx, _rx) = test_input_channel();
     let observed: Outcome = Rc::new(RefCell::new((
         Vec::new(),
         String::new(),
@@ -36,7 +35,7 @@ fn a_list_reveal_reopens_and_clears_filter_on_a_visited_tree() {
     )));
     let captured = Rc::clone(&observed);
     let mut vdom = VirtualDom::new_with_props(
-        |(tx, frame, captured): (mpsc::Sender<CoreInput>, GuiListFrame, Outcome)| {
+        |(tx, frame, captured): (CoreInputSender, GuiListFrame, Outcome)| {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();

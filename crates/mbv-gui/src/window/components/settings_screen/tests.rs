@@ -6,9 +6,9 @@
 //! channel is a mock pair; no test opens a window, sleeps, or reaches the
 //! core.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
@@ -23,7 +23,7 @@ use crate::bridge::frame::settings::{
     GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
 };
 use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::components::snapcast::SnapcastControls;
@@ -39,7 +39,7 @@ type FixtureHandles = (Sections, SettingsState);
 
 #[derive(Clone)]
 struct FixtureProps {
-    sender: Sender<CoreInput>,
+    sender: CoreInputSender,
     arrangement: GuiArrangement,
     handle: Rc<RefCell<Option<FixtureHandles>>>,
 }
@@ -65,7 +65,7 @@ struct Fixture {
     doc: DioxusDocument,
     sections: Sections,
     state: SettingsState,
-    receiver: Receiver<CoreInput>,
+    receiver: TestInputReceiver,
 }
 
 impl Fixture {
@@ -142,7 +142,7 @@ fn frame(section: GuiSettingsSection) -> GuiSettingsFrame {
 
 /// The built screen over the carried frame and arrangement.
 fn built(section: GuiSettingsSection, arrangement: GuiArrangement) -> Fixture {
-    let (sender, receiver) = channel();
+    let (sender, receiver) = test_input_channel();
     let handle = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(

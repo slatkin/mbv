@@ -9,7 +9,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_traits::events::MouseEventButtons;
@@ -21,7 +20,7 @@ use mbv_client_core::SnapcastMoveTarget;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::intent::GuiRowAnchor;
-use crate::core_thread::CoreInput;
+use crate::core_thread::test_input_channel;
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -56,7 +55,7 @@ fn drag_root(props: (GuiSnapcastFrame, Out)) -> Element {
     let states = use_hook(ListStates::new);
     provide_context(states.clone());
     states_out.borrow_mut().replace(states);
-    let (sender, _receiver) = mpsc::channel::<CoreInput>();
+    let (sender, _receiver) = test_input_channel();
     provide_context(CoreLink::new(sender));
     provide_context(use_hook(MenuAnchor::new));
     provide_context(use_hook(ArtEvents::new));

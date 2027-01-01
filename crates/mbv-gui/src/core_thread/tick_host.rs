@@ -84,13 +84,13 @@ impl CoreThread {
         }
     }
 
-    /// Take the collected inputs out and answer every art request first
+    /// Take the queued inputs out and answer every art request first
     /// (design D7): an image load waits on nothing the input routing can
     /// delay it behind, and each answer sets no mark and no `input_received`.
     fn take_non_art_inputs(&mut self) -> Vec<CoreInput> {
         // The routing borrows the whole `self`, which the drain's field
-        // borrow would conflict with, so the collected inputs leave first.
-        let mut pending = std::mem::take(&mut self.pending);
+        // borrow would conflict with, so the queued inputs leave first.
+        let mut pending = self.input.take_all();
         let mut routed = Vec::with_capacity(pending.len());
         for input in pending.drain(..) {
             match input {
@@ -457,7 +457,6 @@ impl ClientTickHost for CoreThread {
     fn tick_input(&mut self, outcome: &mut TickOutcome) {
         for input in self.take_non_art_inputs() {
             match input {
-                CoreInput::Wake => outcome.input_received = true,
                 CoreInput::Key { key, target } => self.accept_key(key, target, outcome),
                 CoreInput::PointerActivity => {
                     // A pointer event that names no target (a move, a release,

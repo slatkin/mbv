@@ -18,13 +18,12 @@
 use std::io::{self, Cursor};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{SendError, Sender};
 
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request, Url};
 
 use crate::art::{ArtRequest, ArtResponse};
 use crate::book::{BookReply, BookResourceHost};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender};
 use crate::window::channel::{WindowEvent, WindowEventSender};
 
 /// The path prefix of a vendored font under `mbv-asset://localhost` (D7).
@@ -137,7 +136,7 @@ impl NetLoads {
 /// report to the root.
 #[derive(Debug)]
 pub struct MbvNetProvider {
-    core: Sender<CoreInput>,
+    core: CoreInputSender,
     events: WindowEventSender,
     loads: NetLoads,
     book: BookResourceHost,
@@ -148,7 +147,7 @@ impl MbvNetProvider {
     /// the net answers the document lays out to `loads`, and book requests to a
     /// host of its own (D6).
     #[must_use]
-    pub fn new(core: Sender<CoreInput>, events: WindowEventSender, loads: NetLoads) -> Self {
+    pub fn new(core: CoreInputSender, events: WindowEventSender, loads: NetLoads) -> Self {
         Self {
             core,
             events,
@@ -239,7 +238,7 @@ impl MbvNetProvider {
         // The core thread is gone when the send fails (the window is closing).
         // The unsent request comes back in the error, and its reply answers
         // here, so the image does not wait for an answer that never comes.
-        if let Err(SendError(CoreInput::Art(request))) =
+        if let Err(CoreInput::Art(request)) =
             self.core.send(CoreInput::Art(ArtRequest { path, reply }))
         {
             (request.reply)(ArtResponse::Missing);

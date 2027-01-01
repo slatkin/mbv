@@ -18,7 +18,6 @@
 //! window, sleeps, or reaches the core.
 
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, channel};
 
 use anyrender::recording::{RenderCommand, Scene};
 use blitz_dom::Document as _;
@@ -39,7 +38,7 @@ use crate::bridge::frame::queue::{
     GuiMediaKind, GuiQueue, GuiQueueHeaderFacts, GuiQueueRow, GuiQueueSummary, GuiSemanticState,
 };
 use crate::bridge::layout::LayoutSize;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{TestInputReceiver, test_input_channel};
 use crate::window::app::SnapcastToggleFacts;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
@@ -225,7 +224,7 @@ struct RootProps {
 /// provides its panels, then the screen the case names.
 fn root(props: RootProps) -> Element {
     let RootProps { screen, handle } = props;
-    let (sender, _core) = channel::<CoreInput>();
+    let (sender, _core) = test_input_channel();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
     provide_context(use_layout_reporter());
@@ -347,14 +346,14 @@ struct Fixture {
     doc: DioxusDocument,
     sections: Sections,
     playhead: Playhead,
-    _core: Receiver<CoreInput>,
+    _core: TestInputReceiver,
 }
 
 impl Fixture {
     /// Build the screen's document over a `WIDTH` × `HEIGHT` viewport and the
     /// window's real stylesheet.
     fn built(screen: Screen) -> Self {
-        let (sender, core) = channel();
+        let (sender, core) = test_input_channel();
         let handle = std::rc::Rc::new(std::cell::RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(

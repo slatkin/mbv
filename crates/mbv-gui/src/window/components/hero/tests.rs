@@ -6,10 +6,10 @@
 //! looks are the stylesheet's work, so no test opens a window, sleeps, or
 //! reaches the core.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver};
 
 use blitz_dom::Document as _;
 use blitz_traits::events::MouseEventButtons;
@@ -34,7 +34,7 @@ use crate::bridge::frame::list::{
     GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::GuiHeroAct;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::window::app::ROOT_STYLE;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -224,7 +224,7 @@ struct FixtureProps {
     frame: GuiHeroFrame,
     handle: Rc<RefCell<Option<FixtureHandles>>>,
     pane: Option<Pane>,
-    sender: mpsc::Sender<CoreInput>,
+    sender: CoreInputSender,
 }
 
 /// The box a geometry test mounts the Hero in, in CSS pixels: the Wide Hero
@@ -295,7 +295,7 @@ struct Fixture {
     lists: ListStates,
     frame: Signal<GuiHeroFrame>,
     item: Signal<Option<GuiRowKey>>,
-    core: Receiver<CoreInput>,
+    core: TestInputReceiver,
 }
 
 impl Fixture {
@@ -315,7 +315,7 @@ impl Fixture {
 
     /// Mount the Hero over `frame`, in `pane` while one is named.
     fn mounted(frame: GuiHeroFrame, pane: Option<Pane>) -> Self {
-        let (sender, core) = mpsc::channel();
+        let (sender, core) = test_input_channel();
         let handle = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(

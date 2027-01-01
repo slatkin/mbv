@@ -7,7 +7,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
@@ -20,7 +19,7 @@ use crate::bridge::frame::list::{
     GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::window::channel::CoreLink;
 use crate::window::components::list::host::RowHost;
 use crate::window::components::list::row::WellEdge;
@@ -200,7 +199,7 @@ fn closed_collections_paint_no_letter_heading() {
 }
 
 /// The acts the core link received, in the order the tree sent them.
-fn sent_acts(rx: &mpsc::Receiver<CoreInput>) -> Vec<GuiListAct> {
+fn sent_acts(rx: &TestInputReceiver) -> Vec<GuiListAct> {
     let mut acts = Vec::new();
     while let Ok(input) = rx.try_recv() {
         if let CoreInput::List(intent) = input {
@@ -234,15 +233,11 @@ pub(super) fn publish_key_facts(states: &ListStates, frame: &GuiListFrame, state
 #[test]
 fn an_enter_open_reports_the_collection() {
     let frame = collection_frame();
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let (tx, rx) = test_input_channel();
     let opened = Rc::new(RefCell::new(Vec::new()));
     let captured = Rc::clone(&opened);
     let mut vdom = VirtualDom::new_with_props(
-        |(tx, frame, captured): (
-            mpsc::Sender<CoreInput>,
-            GuiListFrame,
-            Rc<RefCell<Vec<GuiRowKey>>>,
-        )| {
+        |(tx, frame, captured): (CoreInputSender, GuiListFrame, Rc<RefCell<Vec<GuiRowKey>>>)| {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();
@@ -273,9 +268,9 @@ fn an_enter_open_reports_the_collection() {
 #[test]
 fn a_toggle_under_the_filter_reports_nothing() {
     let frame = collection_frame();
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let (tx, rx) = test_input_channel();
     let mut vdom = VirtualDom::new_with_props(
-        |(tx, frame): (mpsc::Sender<CoreInput>, GuiListFrame)| {
+        |(tx, frame): (CoreInputSender, GuiListFrame)| {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();
@@ -315,15 +310,11 @@ fn a_toggle_under_the_filter_reports_nothing() {
 fn a_frames_open_seed_opens_the_saved_collection() {
     let mut frame = collection_frame();
     frame.open_seed = Some(key("Jazz"));
-    let (tx, _rx) = mpsc::channel::<CoreInput>();
+    let (tx, _rx) = test_input_channel();
     let opened = Rc::new(RefCell::new(Vec::new()));
     let captured = Rc::clone(&opened);
     let mut vdom = VirtualDom::new_with_props(
-        |(tx, frame, captured): (
-            mpsc::Sender<CoreInput>,
-            GuiListFrame,
-            Rc<RefCell<Vec<GuiRowKey>>>,
-        )| {
+        |(tx, frame, captured): (CoreInputSender, GuiListFrame, Rc<RefCell<Vec<GuiRowKey>>>)| {
             let states = use_hook(ListStates::new);
             let _link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();
@@ -393,15 +384,11 @@ fn a_pending_seed_opens_when_its_collection_arrives() {
 fn a_collection_the_user_closed_stays_closed() {
     let mut frame = collection_frame();
     frame.open_seed = Some(key("Jazz"));
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let (tx, rx) = test_input_channel();
     let closed = Rc::new(RefCell::new(Vec::new()));
     let captured = Rc::clone(&closed);
     let mut vdom = VirtualDom::new_with_props(
-        |(tx, frame, captured): (
-            mpsc::Sender<CoreInput>,
-            GuiListFrame,
-            Rc<RefCell<Vec<GuiRowKey>>>,
-        )| {
+        |(tx, frame, captured): (CoreInputSender, GuiListFrame, Rc<RefCell<Vec<GuiRowKey>>>)| {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();
@@ -437,11 +424,11 @@ fn a_restored_nested_selection_opens_its_collection_and_artist_once() {
     type OpenPair = Rc<RefCell<(Vec<GuiRowKey>, Vec<GuiRowKey>)>>;
     let mut frame = collection_frame();
     frame.selected = Some(key("Blue"));
-    let (tx, _rx) = mpsc::channel::<CoreInput>();
+    let (tx, _rx) = test_input_channel();
     let observed: OpenPair = Rc::new(RefCell::new((Vec::new(), Vec::new())));
     let captured = Rc::clone(&observed);
     let mut vdom = VirtualDom::new_with_props(
-        |(tx, frame, captured): (mpsc::Sender<CoreInput>, GuiListFrame, OpenPair)| {
+        |(tx, frame, captured): (CoreInputSender, GuiListFrame, OpenPair)| {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();

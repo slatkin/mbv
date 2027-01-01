@@ -6,9 +6,9 @@
 //! sizes its cells with; the styles the assertions read are the component's
 //! inline ones.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use blitz_dom::{Document as _, UserAgentStylesheet, local_name, traversal::TreeTraverser};
@@ -30,7 +30,7 @@ use crate::bridge::frame::playback::{
 use crate::bridge::frame::queue::{
     GuiMediaKind, GuiQueue, GuiQueueHeaderFacts, GuiQueueRow, GuiQueueSummary, GuiSemanticState,
 };
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInputSender, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
@@ -225,14 +225,14 @@ pub(super) type FixtureHandles = (Sections, Playhead);
 
 #[derive(Clone)]
 pub(super) struct FixtureProps {
-    sender: Sender<CoreInput>,
+    sender: CoreInputSender,
     handle: Rc<RefCell<Option<FixtureHandles>>>,
 }
 
 /// The fixture's shared context set, as the expanded artboard's root
 /// provides it.
 pub(super) fn provide_fixture_contexts(
-    sender: Sender<CoreInput>,
+    sender: CoreInputSender,
     handle: &Rc<RefCell<Option<FixtureHandles>>>,
 ) {
     provide_context(CoreLink::new(sender));
@@ -314,7 +314,7 @@ pub(super) fn panel_tree_app(props: FixtureProps) -> Element {
 pub(super) struct Fixture {
     pub(super) doc: DioxusDocument,
     /// The mock core pair's receiver, held so the link's sends land.
-    pub(super) _receiver: Receiver<CoreInput>,
+    pub(super) _receiver: TestInputReceiver,
     pub(super) sections: Sections,
     pub(super) playhead: Playhead,
 }
@@ -479,7 +479,7 @@ fn built_at_with_css(
     height: u32,
     css: &str,
 ) -> Fixture {
-    let (sender, receiver) = channel();
+    let (sender, receiver) = test_input_channel();
     let handle = Rc::new(RefCell::new(None));
     let config = DocumentConfig {
         viewport: Some(Viewport::new(width, height, 1.0, ColorScheme::Light)),

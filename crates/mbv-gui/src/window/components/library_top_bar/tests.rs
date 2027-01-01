@@ -30,7 +30,7 @@ use crate::bridge::frame::list::{
     GuiListShape,
 };
 use crate::bridge::settings::GuiSettingsCommand;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::gui_core::{GuiLibraryCommand, GuiLibraryIcon};
 use crate::window::app::views::MiniView;
 use crate::window::app::{ROOT_STYLE, SnapcastToggleFacts};
@@ -104,7 +104,7 @@ enum SearchFact {
 /// context, and the screen the bar's routes show.
 #[derive(Clone)]
 struct FixtureProps {
-    sender: mpsc::Sender<CoreInput>,
+    sender: CoreInputSender,
     panel_host: bool,
     screen: Option<HeaderScreen>,
     /// The Connect-to-Snapserver shortcut's facts.
@@ -269,7 +269,7 @@ fn styled_header_app(props: FixtureProps) -> Element {
 
 /// Build the header over a panel host or none. The receiver is returned so the
 /// link's sends stay open for the life of the document.
-fn built(panel_host: bool) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+fn built(panel_host: bool) -> (DioxusDocument, TestInputReceiver) {
     built_over(panel_host, None)
 }
 
@@ -278,7 +278,7 @@ fn built(panel_host: bool) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
 fn built_over(
     panel_host: bool,
     screen: Option<HeaderScreen>,
-) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+) -> (DioxusDocument, TestInputReceiver) {
     built_with_snapcast_facts(
         panel_host,
         screen,
@@ -298,8 +298,8 @@ fn built_with_snapcast_facts(
     screen: Option<HeaderScreen>,
     snapcast: SnapcastToggleFacts,
     tabs: Vec<GuiLibraryTabFrame>,
-) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
-    let (sender, receiver) = mpsc::channel::<CoreInput>();
+) -> (DioxusDocument, TestInputReceiver) {
+    let (sender, receiver) = test_input_channel();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             header_app,
@@ -336,7 +336,7 @@ fn tab_identity(library_id: &str) -> TabIdentity {
 }
 
 /// Build the header with `tabs` in the full bar's strip.
-fn built_with_tabs(tabs: Vec<GuiLibraryTabFrame>) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+fn built_with_tabs(tabs: Vec<GuiLibraryTabFrame>) -> (DioxusDocument, TestInputReceiver) {
     built_with_snapcast_facts(
         false,
         None,
@@ -395,7 +395,7 @@ fn the_snapcast_route_sits_immediately_left_of_settings() {
 
 /// Build the header with the Connect-to-Snapserver shortcut's facts only: the
 /// default screen, no panel host.
-fn built_with_snapcast(facts: (bool, bool)) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+fn built_with_snapcast(facts: (bool, bool)) -> (DioxusDocument, TestInputReceiver) {
     let (enabled, configured) = facts;
     built_with_snapcast_facts(
         false,
@@ -548,8 +548,8 @@ fn built_mini(
     current_tab: Option<usize>,
     queue_active: bool,
     screen: Option<HeaderScreen>,
-) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
-    let (sender, receiver) = mpsc::channel::<CoreInput>();
+) -> (DioxusDocument, TestInputReceiver) {
+    let (sender, receiver) = test_input_channel();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             header_app,
@@ -746,7 +746,7 @@ mod strip;
 #[test]
 fn turning_mini_closes_an_open_tabs_menu() {
     let seen = Rc::new(RefCell::new(Vec::new()));
-    let (sender, _receiver) = mpsc::channel::<CoreInput>();
+    let (sender, _receiver) = test_input_channel();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             header_app,

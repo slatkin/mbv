@@ -6,9 +6,9 @@
 //! keys write the same stores a press writes and no test opens a window, types
 //! into a field, or waits.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
@@ -21,7 +21,7 @@ use crate::bridge::frame::snapcast::{
     GuiSnapcastClientFrame, GuiSnapcastFrame, GuiSnapcastGroupFrame, GuiSnapcastStreamFrame,
 };
 use crate::bridge::keys::{DomKey, DomModifiers};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::snapcast_list_id;
@@ -160,7 +160,7 @@ fn dom(key: &str) -> DomKey {
 
 /// What the harness's root builds for one scenario.
 type Props = (
-    Sender<CoreInput>,
+    CoreInputSender,
     Rc<RefCell<Option<Routed>>>,
     Option<&'static str>,
     GuiSnapcastFrame,
@@ -403,7 +403,7 @@ struct Fixture {
     /// long as the fixture.
     _doc: DioxusDocument,
     routed: Routed,
-    receiver: Receiver<CoreInput>,
+    receiver: TestInputReceiver,
 }
 
 impl Fixture {
@@ -443,7 +443,7 @@ fn fixture_on(
     key: &'static str,
     stream_picker: Option<StreamPicker>,
 ) -> Fixture {
-    let (sender, receiver) = channel();
+    let (sender, receiver) = test_input_channel();
     let routed: Rc<RefCell<Option<Routed>>> = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
