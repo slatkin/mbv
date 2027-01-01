@@ -436,9 +436,9 @@ A section's revision starts at 1 and grows by one for each built value that
 differs from the last built value. The compared sections build on every collect
 and compare with the last built value, so a build that matches sends
 nothing. The gated sections (`theme`, `library`, `search`, `settings`,
-`playlists`) build
-only while a mark names them (design D3): an input that resolved, a drain
-hook that reported work, a passed deadline, or a moved playhead.
+`playlists`, `snapcast`, `reader`) build
+only while a mark names them (design D3): a landed event origin, an input that
+ran, a passed deadline, or a moved playhead.
 
 `GuiQueuePlayback` carries the player panel's facts. The status-indicator
 cluster (`statusIndicators`) is the resolution, audio, and subtitle labels
