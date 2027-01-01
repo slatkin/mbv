@@ -6,7 +6,6 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use dioxus_native::prelude::*;
@@ -14,7 +13,7 @@ use rstest::rstest;
 
 use crate::bridge::frame::list::{GuiListFrame, GuiRowKey, GuiRowRole};
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
-use crate::core_thread::CoreInput;
+use crate::core_thread::test_input_channel;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::list::viewport::RowHeights;
@@ -141,7 +140,7 @@ fn motion_after(
     let case = (frame.clone(), initial, acts.to_vec(), captured);
     let mut vdom = VirtualDom::new_with_props(
         |(frame, initial, acts, captured): (GuiListFrame, ListState, Vec<GuiListAct>, Answer)| {
-            let (tx, _rx) = mpsc::channel::<CoreInput>();
+            let (tx, _rx) = test_input_channel();
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();

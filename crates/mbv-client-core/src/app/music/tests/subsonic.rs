@@ -116,7 +116,7 @@ fn album_key(id: &str) -> MusicKey {
 }
 
 /// The neutral rows one album list landed.
-fn landed_albums(app: &App) -> Vec<MusicAlbum> {
+fn landed_albums(app: &mut App) -> Vec<MusicAlbum> {
     let event = app
         .wait_for_one_library_fetch_event_for_test(Duration::from_secs(5))
         .expect("the album list lands on the Client-only fetch channel");
@@ -129,9 +129,7 @@ fn landed_albums(app: &App) -> Vec<MusicAlbum> {
 /// The one music event a Subsonic listing worker sent.
 fn land_music_event(app: &mut App) {
     let event = app
-        .channels
-        .lib_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv_lib_event_within_for_test(Duration::from_secs(5))
         .expect("the listing lands on the shared library channel");
     app.handle_lib_event(event, None);
 }
@@ -168,11 +166,11 @@ fn subsonic_app(http: &MockHttp, levels: &[&str]) -> App {
 fn the_album_only_shape_lists_the_folder_children_as_albums() {
     let http = MockHttp::new();
     http.respond(200, INDEXES);
-    let app = subsonic_app(&http, &["album"]);
+    let mut app = subsonic_app(&http, &["album"]);
 
     let groups = app.music_groups(&library());
     app.music_fetch_group_albums(&library(), FOLDER_ID);
-    let albums = landed_albums(&app);
+    let albums = landed_albums(&mut app);
 
     assert_eq!(
         groups,
@@ -214,7 +212,7 @@ fn the_group_shape_lists_the_folder_children_as_groups() {
     land_music_event(&mut app);
     let groups = app.music_groups(&library());
     app.music_fetch_group_albums(&library(), "grp-1");
-    let albums = landed_albums(&app);
+    let albums = landed_albums(&mut app);
 
     assert_eq!(
         groups
@@ -272,7 +270,7 @@ fn a_multi_disc_album_lists_every_disc_in_order() {
 fn a_failed_listing_keeps_the_held_albums() {
     let http = MockHttp::new();
     http.fail(std::io::ErrorKind::ConnectionRefused);
-    let app = subsonic_app(&http, &["group", "album"]);
+    let mut app = subsonic_app(&http, &["group", "album"]);
     let held = vec![MusicAlbum {
         id: "al-1".into(),
         name: "First Album".into(),

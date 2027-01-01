@@ -8,7 +8,7 @@ use crate::app::{App, SessionEvent};
 impl App {
     /// Handle a single `SessionEvent` from the sessions-poll channel. Faithful
     /// transcription of the match arms previously inlined in `run()`'s
-    /// `sessions_rx` drain loop (see `drain_session_events`).
+    /// Sessions drain loop (see `drain_session_events`).
     pub(in crate::app) fn handle_session_event(&mut self, ev: SessionEvent) {
         match ev {
             SessionEvent::Loaded { sessions } => self.handle_sessions_loaded(sessions),

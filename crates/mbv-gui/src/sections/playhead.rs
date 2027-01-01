@@ -1,5 +1,5 @@
 //! The playhead anchor compare (design D5). The ledger keeps the last sent
-//! anchor and the `Instant` of its send, and each collect compares the tick's
+//! anchor and the `Instant` of its send, and each collect compares the step's
 //! one playback projection read against them: a changed `active`,
 //! `activeSlot`, `paused`, or `runtimeTicks`, or a new sample that drifts
 //! past the tolerance from the prediction, sends a new anchor. Only a new
@@ -45,7 +45,7 @@ impl PlayheadAnchor {
         }
     }
 
-    /// Compare the tick's playback read against the last sent anchor and
+    /// Compare the step's playback read against the last sent anchor and
     /// adopt a new one when a trigger fires (design D5). The Queue Surface
     /// state names the anchor's active slot, the same whole-list now-playing
     /// marker the `queue` section reads.

@@ -18,16 +18,15 @@ mod app;
 pub mod forms;
 
 pub use self::app::{
-    App, AppCommand, AttachedTargetKind, AudioOutputAvailability, CLIENT_IDLE_CADENCE,
-    CardImageDrain, ClientCore, ClientLifecycle, ClientTickHost, ClientWaker, Command, FooterPill,
-    HomeContent, HomeEventDrain, NavigationIntent, NowPlayingMediaKind, OverlayFocus, PanelIntent,
-    PlayOrigin, PlaybackIntent, PlaybackTargetChoice, PlayerEventDrain, QueueCardArtwork,
-    QueueEndOffsets, QueueFooterProjection, QueuePlaybackProjection, QueueSummaryProjection,
-    QueueSurfaceProjection, RemoteControlTarget, RouterNow, RouterOutcome, RouterOverlayState,
-    RouterPlaybackState, RouterSnapshot, ShellCommand, SnapClientView, SnapGroupView,
-    SnapStreamView, SnapcastMoveTarget, SnapcastView, StartupWorkerDrain, StatusBarProjection,
-    StreamControlCommand, TickOutcome, TrackChip, TrackChips, TrackChoice, VisualIntent,
-    WindowFocusRequest, WindowVideoCoreRequest, WorkspaceRelayout,
+    App, AppCommand, AppEventSender, AttachedTargetKind, AudioOutputAvailability, CardImageDrain,
+    ClientLifecycle, Command, DeadlineReport, EventOrigin, EventReport, FooterPill, HomeContent,
+    HomeEventDrain, NavigationIntent, NowPlayingMediaKind, OverlayFocus, PanelIntent, PlayOrigin,
+    PlaybackIntent, PlaybackTargetChoice, PlayerEventDrain, QueueCardArtwork, QueueEndOffsets,
+    QueueFooterProjection, QueuePlaybackProjection, QueueSummaryProjection, QueueSurfaceProjection,
+    RemoteControlTarget, RouterNow, RouterOutcome, RouterOverlayState, RouterPlaybackState,
+    RouterSnapshot, ShellCommand, SnapcastMoveTarget, StartupWorkerDrain, StatusBarProjection,
+    StreamControlCommand, TrackChip, TrackChips, TrackChoice, VisualIntent, WindowFocusRequest,
+    WindowVideoCoreRequest,
 };
 
 /// The rest of the core's own names a Client uses: the events both Clients
@@ -35,7 +34,7 @@ pub use self::app::{
 pub use self::app::{
     BrowseEvent, IDLE_VOLUME_MAX, LibEvent, LocalPlaybackTarget, ModelContentEvent, MusicEvent,
     OpdsReaderBook, OpdsReadingPosition, PAGE_SIZE, QUIT_REQUESTED, SeriesEvent, SidebarId,
-    StaleInsert, drain_lib_event_through, install_signal_handlers, open_url, start_quit_watchdog,
+    StaleInsert, install_signal_handlers, open_url, start_quit_watchdog,
 };
 
 pub use self::app::config::{Config, load_config};
@@ -81,6 +80,11 @@ pub use self::app::music::intents::MusicTarget;
 pub use self::app::{config, dispatch, input, open_token, owner_link};
 pub use self::app::{queue_playback_projection, state};
 
+#[doc(hidden)]
+pub use self::app::LinkId;
+#[cfg(any(test, feature = "test"))]
+#[doc(hidden)]
+pub use self::app::state::link_events::LinkEventSender;
 /// The connect, session-load, and URL-open overrides a dependent Client's
 /// tests install (design D4e): the core reads them, and a Client's test target
 /// enables the `test` feature to name them.

@@ -1,9 +1,9 @@
 //! The Client-neutral drain bodies (design D7 of `extract-client-core`): every
-//! per-tick drain whose work is `App` state, not a Client's surfaces. They sit
-//! beside [`crate::app::client_core`], which sequences them: the core owns the
-//! order, this module owns the event semantics.
+//! per-step drain whose work is `App` state, not a Client's surfaces. They sit
+//! and each Client's step sequences them: the Client owns the order, this
+//! module owns the event semantics.
 //!
-//! A Client's tick host decides *when* a phase runs and owns what follows it —
+//! A Client's step decides *when* a phase runs and owns what follows it —
 //! its projections, its mount sync, its own lifecycle. A phase whose event
 //! stream carries Client-owned lifecycle hands that event back as
 //! [`ClientLifecycle`] instead of acting on it: the TUI Client swaps its
@@ -13,17 +13,15 @@
 //! that seam, named on each method. The shell's Client-owned half is in
 //! the TUI shell's `run::drains`.
 
-use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 use mbv_ctrl::player::PlayerEvent;
-use mbv_ui_model::playback::QueueLink;
 
 use crate::app::App;
 use crate::app::dispatch::library::stores::ClientLibraryStores;
 use crate::app::dispatch::session::player_event::PlayerEventFlow;
 use crate::app::state::playback::HomeContent;
-use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_answer};
+use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_in_flight_answer};
 
 /// A Client-owned lifecycle event the App hands back instead of handling: the
 /// process side it acts on belongs to the Client.
@@ -114,7 +112,11 @@ impl App {
     /// for the Client that presents Home, and the App stores its own copy.
     pub fn drain_startup_workers(&mut self) -> StartupWorkerDrain {
         let mut drain = StartupWorkerDrain::default();
-        if let Some((generation, answer)) = take_answer(&mut self.setup.emby_startup_rx) {
+        if let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.emby_startup_rx, || {
+                self.inbox.next_emby_startup()
+            })
+        {
             drain.events = true;
             match answer {
                 // Emby bootstrap wrote Home content; a stale or errored
@@ -133,6 +135,7 @@ impl App {
         if let Some(home) = self.drain_setup(
             SetupService::Emby,
             |setup| &mut setup.emby,
+            crate::app::inbox::AppInbox::next_emby_save,
             App::apply_emby_setup_completion,
         ) {
             drain.events = true;
@@ -144,6 +147,7 @@ impl App {
             .drain_setup(
                 SetupService::Snapcast,
                 |s| &mut s.snapcast,
+                crate::app::inbox::AppInbox::next_snapcast_save,
                 App::apply_snapcast_setup_completion,
             )
             .is_some();
@@ -156,23 +160,20 @@ impl App {
     /// Drain the Filesystem folder read (change `add-filesystem-service`, task
     /// 7.1), answering whether it produced work.
     fn drain_filesystem_worker(&mut self) -> bool {
-        let Some(worker) = self.setup.filesystem_folder_rx.take() else {
+        let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.filesystem_folder_rx, || {
+                self.inbox.next_filesystem_folder()
+            })
+        else {
             return false;
         };
-        match worker.rx.try_recv() {
-            Ok(completion) => {
+        match answer {
+            WorkerAnswer::Answered(completion) => {
                 self.apply_filesystem_folder_completion(completion);
-                true
             }
-            Err(TryRecvError::Empty) => {
-                self.setup.filesystem_folder_rx = Some(worker);
-                false
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.handle_filesystem_folder_worker_disconnect(worker.generation);
-                true
-            }
+            WorkerAnswer::Stopped => self.handle_filesystem_folder_worker_disconnect(generation),
         }
+        true
     }
 
     /// Drain the three OPDS Service channels (change `add-opds-ebook-reader`,
@@ -186,10 +187,15 @@ impl App {
             .drain_setup(
                 SetupService::Opds,
                 |s| &mut s.opds,
+                crate::app::inbox::AppInbox::next_opds_save,
                 App::apply_opds_setup_completion,
             )
             .is_some();
-        if let Some((generation, answer)) = take_answer(&mut self.setup.opds_startup_rx) {
+        if let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.opds_startup_rx, || {
+                self.inbox.next_opds_startup()
+            })
+        {
             produced = true;
             match answer {
                 WorkerAnswer::Answered(completion) => {
@@ -210,10 +216,15 @@ impl App {
             .drain_setup(
                 SetupService::Subsonic,
                 |s| &mut s.subsonic,
+                crate::app::inbox::AppInbox::next_subsonic_save,
                 App::apply_subsonic_setup_completion,
             )
             .is_some();
-        if let Some((generation, answer)) = take_answer(&mut self.setup.subsonic_startup_rx) {
+        if let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.subsonic_startup_rx, || {
+                self.inbox.next_subsonic_startup()
+            })
+        {
             produced = true;
             match answer {
                 WorkerAnswer::Answered(completion) => {
@@ -225,7 +236,7 @@ impl App {
         produced
     }
 
-    /// Drain one event from the suspended home link. It has no tick of its own,
+    /// Drain one event from the suspended home link. It has no step of its own,
     /// so a Client consumes every pending event before it returns.
     ///
     /// The suspended home link is not the active owner; its output state must
@@ -233,13 +244,11 @@ impl App {
     /// last `CtrlEvent::PlaybackOutput` (cast-owner-output design D13). The
     /// active link's dispatch arm in `handle_player_event` owns that state.
     pub fn drain_home_event(&mut self) -> HomeEventDrain {
-        let event = if self.suspended_local.is_some() {
-            self.deferred_home_events
-                .pop_front()
-                .or_else(|| self.queue_link(QueueLink::Local).1.try_recv().ok())
-        } else {
-            None
-        };
+        let event = self
+            .suspended_local
+            .as_ref()
+            .map(|home| home.player_link)
+            .and_then(|home| self.take_link_player_event(home));
         let Some(event) = event else {
             return HomeEventDrain::Empty;
         };
@@ -300,7 +309,7 @@ impl App {
             // holds the active link, so its requests that the window host a
             // run's mpv core and that the window come forward arrive here
             // (`add-gui-inline-video` design D7, D19). Both are stored, and the
-            // Client's window takes them after the tick.
+            // Client's window takes them after the step.
             PlayerEvent::WindowVideoCoreRequest {
                 run,
                 socket_path,
@@ -320,14 +329,10 @@ impl App {
     }
 
     /// Drain one event from the active Owner link, adopting its snapshot. The
-    /// answer pump defers non-answer events to `deferred_player_events`; they
-    /// replay before the live receiver so tick-level handling stays ordered
-    /// (row 5.1).
+    /// answer pump leaves non-answer events in the mailbox's `deferred`; they
+    /// replay in arrival order, so step-level handling stays ordered (row 5.1).
     pub fn drain_player_event(&mut self) -> PlayerEventDrain {
-        let event = self
-            .deferred_player_events
-            .pop_front()
-            .or_else(|| self.player_rx.try_recv().ok());
+        let event = self.take_link_player_event(self.player_link);
         let Some(event) = event else {
             return PlayerEventDrain::Empty;
         };
@@ -361,66 +366,62 @@ impl App {
         &mut self,
         stores: Option<&mut dyn ClientLibraryStores>,
     ) -> bool {
-        let Ok(event) = self.channels.lib_rx.try_recv() else {
+        let Some(event) = self.inbox.next_library() else {
             return false;
         };
         self.handle_lib_event(event, stores);
         true
     }
 
-    /// Drain ctrl transport commands. Owner actions are resolved inside the
-    /// Owner process (tray-pin-swap task 3.5), and the pinned panel and the
-    /// Snapclient toggle belong to that process too, which runs those
-    /// requests itself: the Client never receives any of them.
-    pub fn drain_transport_events(&mut self) -> bool {
-        let mut had_events = false;
-        while let Ok(transport) = self.transport_rx.try_recv() {
-            had_events = true;
-            match transport {
-                mbv_ctrl::TransportCommand::Step(direction) => {
-                    let _ = self.request_relative_step(direction);
-                }
-                mbv_ctrl::TransportCommand::Player(command) => {
-                    let _ = self.player.send_command(command);
-                }
-                mbv_ctrl::TransportCommand::Stop => {
-                    self.player.stop();
-                }
-                mbv_ctrl::TransportCommand::OwnerAction(_)
-                | mbv_ctrl::TransportCommand::TogglePanel
-                | mbv_ctrl::TransportCommand::ToggleSnapclient => {}
-            }
-        }
-        had_events
-    }
-
     /// Drain one Emby websocket event into the App. A Client projects the
     /// content it presents after each event; `UserDataChanged` refetches
     /// Continue Watching inside the handler.
     pub fn drain_ws_event(&mut self) -> bool {
-        let Ok(event) = self.ws_rx.try_recv() else {
+        let Some(event) = self.next_current_ws_event() else {
             return false;
         };
         self.handle_ws_event(event);
         true
     }
 
+    /// The next Emby websocket event of the current socket. A stale event is
+    /// skipped, so it never ends the drain early.
+    pub(in crate::app) fn next_current_ws_event(&mut self) -> Option<mbv_ws::WsEvent> {
+        while let Some((tag, event)) = self.inbox.next_emby_ws() {
+            if tag == self.ws_tag {
+                return Some(event);
+            }
+        }
+        None
+    }
+
     /// Drain one Audiobookshelf socket event into the App. A Client projects
     /// the content it presents after each event.
     pub fn drain_audiobookshelf_socket_event(&mut self) -> bool {
-        let Ok(event) = self.audiobookshelf_socket_rx.try_recv() else {
+        let Some(event) = self.next_current_socket_event() else {
             return false;
         };
         self.handle_audiobookshelf_socket_event(event);
         true
     }
 
+    /// The next Audiobookshelf socket event of the current socket. A stale
+    /// event is skipped, so it never ends the drain early.
+    fn next_current_socket_event(&mut self) -> Option<mbv_audiobookshelf::socket::SocketEvent> {
+        while let Some((tag, event)) = self.inbox.next_audiobookshelf_socket() {
+            if tag == self.audiobookshelf_socket_tag {
+                return Some(event);
+            }
+        }
+        None
+    }
+
     /// Drain every pending Snapcast worker event into the App
     /// (`add-snapcast-service` design D3); the application semantics sit in
     /// `dispatch::session::snapcast_events`. `true` when any event arrived.
-    pub fn drain_snapcast_events(&mut self) -> bool {
+    pub(in crate::app) fn drain_snapcast_events(&mut self) -> bool {
         let mut had_events = false;
-        while let Ok((tag, event)) = self.snapcast_runtime.event_rx.try_recv() {
+        while let Some((tag, event)) = self.inbox.next_snapcast() {
             had_events = true;
             self.handle_snapcast_event(tag, event);
         }
@@ -444,42 +445,5 @@ impl App {
             self.spawn_idle_feed_fetch();
         }
         had_events
-    }
-
-    /// Periodic maintenance between ticks: delayed settings save, websocket
-    /// keepalive, capability refresh, and the window video route the local
-    /// Owner link holds.
-    ///
-    /// # Panics
-    ///
-    /// Panics while saving when the configuration lock is poisoned: a writer
-    /// panicked holding it, and the cached configuration cannot be trusted.
-    pub fn run_periodic_maintenance(&mut self) {
-        // A re-attached Owner link holds no route offer, so the state this
-        // Client last sent is re-stated here, and the setting and the peer's
-        // capability stay the only gates (`add-gui-inline-video` design D7).
-        self.sync_window_video_route_offer();
-        if let Some(at) = self.settings_save_at
-            && Instant::now() >= at
-        {
-            let cfg = self.config.lock().unwrap().clone();
-            crate::app::config::save_config_with_ui(&cfg, &self.ui_config_snapshot());
-            self.settings_save_at = None;
-        }
-
-        // Keep this session visible to other Emby clients
-        if let Some(ref tx) = self.ws_send_tx
-            && self.last_keepalive.elapsed() >= Duration::from_secs(30)
-        {
-            let _ = tx.send_text("{\"MessageType\":\"KeepAlive\"}".to_string());
-            self.last_keepalive = Instant::now();
-        }
-        if self.ws_send_tx.is_some() && self.last_capabilities.elapsed() >= Duration::from_secs(600)
-        {
-            if let Some(client) = self.emby_snapshot() {
-                std::thread::spawn(move || client.register_capabilities());
-            }
-            self.last_capabilities = Instant::now();
-        }
     }
 }

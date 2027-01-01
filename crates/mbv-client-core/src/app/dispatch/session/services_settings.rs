@@ -4,7 +4,7 @@ use crate::app::dispatch::session::service_startup::{
     start_setup,
 };
 use crate::app::dispatch::session::snapcast_setup_input;
-use crate::app::state::service_setup::SetupService;
+use crate::app::state::service_setup::{CompletionGuard, ServiceSetupEvent, SetupService};
 use crate::app::{ConfirmAction, ConfirmModal};
 use crate::forms;
 use mbv_core::service_runtime::ServiceState;
@@ -40,8 +40,12 @@ impl App {
         }) else {
             return;
         };
-        let rx = (self.snapcast_setup_validation)(SnapcastSetupRequest { input, snapclient });
-        self.begin_setup_save(SetupService::Snapcast, |s| &mut s.snapcast, rx);
+        let guard = self.begin_setup_save(
+            SetupService::Snapcast,
+            |s| &mut s.snapcast,
+            ServiceSetupEvent::SnapcastSave,
+        );
+        (self.snapcast_setup_validation)(SnapcastSetupRequest { input, snapclient }, guard);
     }
 
     /// Check the Audiobookshelf setup a Save or a Test submits, and return the
@@ -83,10 +87,14 @@ impl App {
         }) else {
             return;
         };
-        let rx = crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
-            server_url, api_key,
+        let guard = self.begin_setup_save(
+            SetupService::Audiobookshelf,
+            |s| &mut s.audiobookshelf,
+            ServiceSetupEvent::AudiobookshelfSave,
         );
-        self.begin_setup_save(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf, rx);
+        crate::app::dispatch::session::service_startup::start_audiobookshelf_setup(
+            server_url, api_key, guard,
+        );
     }
 
     /// Check the Emby setup a Save or a Test submits, in
@@ -128,8 +136,13 @@ impl App {
         else {
             return;
         };
-        let rx = if checked.password_kept {
-            start_saved_credential_setup(checked.config, checked.levels)
+        let guard = self.begin_setup_save(
+            SetupService::Emby,
+            |s| &mut s.emby,
+            ServiceSetupEvent::EmbySave,
+        );
+        if checked.password_kept {
+            start_saved_credential_setup(checked.config, checked.levels, guard);
         } else {
             start_setup(
                 checked.config,
@@ -137,9 +150,9 @@ impl App {
                 checked.username,
                 checked.password,
                 checked.levels,
-            )
-        };
-        self.begin_setup_save(SetupService::Emby, |s| &mut s.emby, rx);
+                guard,
+            );
+        }
     }
 
     /// Test the typed Emby setup against its Service (the Service page's Test
@@ -153,17 +166,18 @@ impl App {
         else {
             return;
         };
-        let rx = if checked.password_kept {
-            start_emby_saved_credential_test(checked.config)
+        let guard = self.begin_setup_test(SetupService::Emby, |s| &mut s.emby);
+        if checked.password_kept {
+            start_emby_saved_credential_test(checked.config, guard);
         } else {
             (self.emby_setup_test)(
                 checked.config,
                 checked.server_url,
                 checked.username,
                 checked.password,
-            )
-        };
-        self.begin_setup_test(SetupService::Emby, |s| &mut s.emby, rx);
+                guard,
+            );
+        }
     }
 
     /// Test the typed Audiobookshelf setup against its Service, saving
@@ -175,8 +189,8 @@ impl App {
         }) else {
             return;
         };
-        let rx = (self.audiobookshelf_setup_test)(server_url, api_key);
-        self.begin_setup_test(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf, rx);
+        let guard = self.begin_setup_test(SetupService::Audiobookshelf, |s| &mut s.audiobookshelf);
+        (self.audiobookshelf_setup_test)(server_url, api_key, guard);
     }
 
     /// Test the typed Snapcast setup against its Snapserver, saving nothing:
@@ -188,8 +202,8 @@ impl App {
         else {
             return;
         };
-        let rx = (self.snapcast_setup_test)(input);
-        self.begin_setup_test(SetupService::Snapcast, |s| &mut s.snapcast, rx);
+        let guard = self.begin_setup_test(SetupService::Snapcast, |s| &mut s.snapcast);
+        (self.snapcast_setup_test)(input, guard);
     }
 
     pub fn route_service_action(&mut self, intent: ServiceActionIntent) {
@@ -242,6 +256,7 @@ impl App {
         ));
     }
 
+    #[must_use]
     pub fn service_state_label(&self, entry: ServiceEntry) -> &'static str {
         match entry {
             ServiceEntry::Emby => service_state_label(self.emby_runtime.state),
@@ -274,9 +289,13 @@ impl App {
             return;
         }
         let generation = self.emby_runtime.begin_setup();
-        self.setup.emby_startup_rx = Some(crate::app::dispatch::session::service_startup::start(
-            config, generation,
-        ));
+        let (in_flight, guard) = CompletionGuard::issue(
+            self.inbox.sender(),
+            generation,
+            ServiceSetupEvent::EmbyStartup,
+        );
+        self.setup.emby_startup_rx = Some(in_flight);
+        crate::app::dispatch::session::service_startup::start(config, generation, guard);
     }
 }
 

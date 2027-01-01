@@ -10,6 +10,7 @@ impl App {
     /// connection, else the current link's status — the same link when no
     /// connection is attached. `active` alone only marks a loaded item; the
     /// paused flag decides audible playback, as `now_playing_status` does.
+    #[must_use]
     pub fn local_owner_plays(&self) -> bool {
         let status = match &self.suspended_local {
             Some(suspended) => suspended.player.status_snapshot(),
@@ -57,12 +58,14 @@ impl App {
     /// The Stay-alive process does not count: it is not a remote session. An
     /// Emby Session output marks by device id
     /// (`sessions_panel_connected_device_id`).
+    #[must_use]
     pub fn sessions_panel_connected_id(&self) -> Option<&str> {
         self.direct_remote_session_id.as_deref()
     }
 
     /// The device id of the owner's Emby Session output, which the Sessions
     /// sidebar uses to mark its row (design D12).
+    #[must_use]
     pub fn sessions_panel_connected_device_id(&self) -> Option<&str> {
         match &self.playback_output {
             Some(mbv_ctrl::OutputState::EmbySession { device_id, .. }) => Some(device_id),
@@ -70,6 +73,7 @@ impl App {
         }
     }
 
+    #[must_use]
     pub fn can_disconnect_remote(&self) -> bool {
         self.direct_remote_connected
     }
@@ -84,6 +88,7 @@ impl App {
     /// Whether a remote session or a remote output holds the playback: a direct
     /// remote session, a Cast receiver, or an Emby Session. The chooser's local
     /// row is attached only while this is false.
+    #[must_use]
     pub fn remote_playback_attached(&self) -> bool {
         self.can_disconnect_remote() || self.output_is_cast() || self.output_is_emby_session()
     }

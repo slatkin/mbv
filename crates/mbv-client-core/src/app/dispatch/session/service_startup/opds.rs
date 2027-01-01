@@ -13,10 +13,9 @@
 //! completion appliers generation-gate it.
 
 use crate::app::state::service_runtime::OpdsConnection;
-use crate::app::state::service_setup::Worker;
+use crate::app::state::service_setup::CompletionGuard;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_opds::{OpdsClient, OpdsError};
-use std::sync::mpsc;
 
 /// The candidate an OPDS setup validation accepted: the setup this server and
 /// account would take, the password to store with it, and the connection the
@@ -47,13 +46,13 @@ pub(in crate::app) struct OpdsStartupCompletion {
 /// worker always sends one answer before it exits.
 pub(in crate::app) fn start_opds_setup(
     request: OpdsSetupRequest,
-) -> mpsc::Receiver<Result<OpdsValidatedCandidate, OpdsError>> {
+    guard: CompletionGuard<Result<OpdsValidatedCandidate, OpdsError>>,
+) {
     let OpdsSetupRequest {
         server_url,
         username,
         password,
     } = request;
-    let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let setup = mbv_config::OpdsSetup::new(&server_url, &username);
         let client = OpdsClient::new(&setup.server_url, &setup.username, &password);
@@ -62,9 +61,8 @@ pub(in crate::app) fn start_opds_setup(
             password,
             connection,
         });
-        let _ = tx.send(result);
+        guard.answer(result);
     });
-    rx
 }
 
 /// Test `server_url`, `username`, and `password` against the catalog and save
@@ -74,17 +72,16 @@ pub(in crate::app) fn start_opds_setup_test(
     server_url: String,
     username: String,
     password: String,
-) -> mpsc::Receiver<Result<(), String>> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<Result<(), String>>,
+) {
     std::thread::spawn(move || {
         let setup = mbv_config::OpdsSetup::new(&server_url, &username);
         let client = OpdsClient::new(&setup.server_url, &setup.username, &password);
         let result = check_connection(client)
             .map(drop)
             .map_err(|error| error.to_string());
-        let _ = tx.send(result);
+        guard.answer(result);
     });
-    rx
 }
 
 /// The startup worker (change `add-opds-ebook-reader`, task 5.1): one root-feed
@@ -94,13 +91,12 @@ pub(in crate::app) fn start_opds_setup_test(
 pub(in crate::app) fn start_opds_startup(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> Worker<OpdsStartupCompletion> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<OpdsStartupCompletion>,
+) {
     std::thread::spawn(move || {
         let result = opds_client(&config).and_then(check_connection);
-        let _ = tx.send(OpdsStartupCompletion { generation, result });
+        guard.answer(OpdsStartupCompletion { generation, result });
     });
-    Worker { generation, rx }
 }
 
 /// The state an OPDS failure reports (spec `opds-service` *OPDS is a singleton

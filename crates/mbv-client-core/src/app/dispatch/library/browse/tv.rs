@@ -164,7 +164,7 @@ impl App {
             // The fetch runs synchronously (order-sensitive side
             // effects); the computed content travels into the stored
             // `home_content` via lib_tx (task 5.3d).
-            let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+            let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
                 ModelContentEvent::HomeContentRefreshed(Box::new(content)),
             ));
         }
@@ -241,7 +241,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || match build(&client, parent_id.clone(), title) {
             Ok((level, premieres)) => {
                 if let Some(items) = premieres {
@@ -305,7 +305,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let items = client.get_latest(&library_id, 30);
             match items {
@@ -399,7 +399,7 @@ impl App {
         };
         self.tv_upcoming_fetches
             .insert(library_id.clone(), TvUpcomingFetchState::InFlight);
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             match fetch_upcoming_with_retries(&client, &library_id, &UPCOMING_RETRY_DELAYS) {
                 Ok(items) => {

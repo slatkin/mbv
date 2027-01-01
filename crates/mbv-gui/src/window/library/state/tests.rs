@@ -7,13 +7,13 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use crate::bridge::frame::list::GuiRowKey;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::reset::reset_library_interaction;
@@ -28,7 +28,7 @@ type StoreHandle = Rc<RefCell<Option<(LibraryState, ListStates)>>>;
 /// The root of the driven harness: it creates the store once, hands the test
 /// its handle, and paints nothing the test reads, so the test drives the store
 /// and reads its facts in its own body.
-fn driven_root((tx, handle): (mpsc::Sender<CoreInput>, StoreHandle)) -> Element {
+fn driven_root((tx, handle): (CoreInputSender, StoreHandle)) -> Element {
     let state = use_hook(|| {
         let playhead_position = Memo::new(|| 0.0);
         let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
@@ -50,13 +50,13 @@ struct Store {
     /// The window's list map, which Reset UI State writes beside the store.
     lists: ListStates,
     /// The mock core channel's receiver, held so the link's sends land.
-    _core: mpsc::Receiver<CoreInput>,
+    _core: TestInputReceiver,
 }
 
 impl Store {
     /// Mount one fresh store.
     fn built() -> Self {
-        let (tx, rx) = mpsc::channel::<CoreInput>();
+        let (tx, rx) = test_input_channel();
         let handle: StoreHandle = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(driven_root, (tx, Rc::clone(&handle))),

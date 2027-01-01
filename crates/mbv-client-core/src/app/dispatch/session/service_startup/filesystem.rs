@@ -8,9 +8,9 @@
 //! generation-gates it.
 
 use crate::app::state::service_runtime::FolderStatus;
+use crate::app::state::service_setup::CompletionGuard;
 use mbv_core::service_runtime::SetupGeneration;
 use std::path::PathBuf;
-use std::sync::mpsc;
 
 /// One Filesystem folder read's answer: the generation it was issued under and
 /// each folder with whether it can be read, in the order the configuration
@@ -20,21 +20,14 @@ pub(in crate::app) struct FilesystemFolderCompletion {
     pub(in crate::app) folders: Vec<FolderStatus>,
 }
 
-/// The Filesystem folder read in flight, with the generation it was issued
-/// under.
-pub(in crate::app) struct FilesystemFolderReceiver {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) rx: mpsc::Receiver<FilesystemFolderCompletion>,
-}
-
 /// Read `folders` with one `metadata` call each. A folder that is gone, may not
 /// be read, or is not a directory answers unreadable and never stops the other
 /// folders' reads, so one absent mount cannot hide a library that is present.
 pub(in crate::app) fn start_filesystem_folder_read(
     folders: Vec<PathBuf>,
     generation: SetupGeneration,
-) -> FilesystemFolderReceiver {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<FilesystemFolderCompletion>,
+) {
     std::thread::spawn(move || {
         let folders = folders
             .into_iter()
@@ -51,10 +44,9 @@ pub(in crate::app) fn start_filesystem_folder_read(
                 FolderStatus { path, readable }
             })
             .collect();
-        let _ = tx.send(FilesystemFolderCompletion {
+        guard.answer(FilesystemFolderCompletion {
             generation,
             folders,
         });
     });
-    FilesystemFolderReceiver { generation, rx }
 }

@@ -4,9 +4,7 @@
 
 use super::*;
 use crate::app::config::TestStateDirGuard;
-use crate::app::dispatch::session::service_startup::{
-    FilesystemFolderCompletion, FilesystemFolderReceiver,
-};
+use crate::app::dispatch::session::service_startup::FilesystemFolderCompletion;
 use crate::app::music::music_level_key;
 use crate::app::state::app_struct::{LevelFillAction, LevelFillState};
 use crate::app::state::service_runtime::{FilesystemRuntime, FolderStatus};
@@ -19,19 +17,16 @@ use std::path::PathBuf;
 /// Replace the folder read seam with an answer that reads nothing: each folder
 /// it is handed is reported readable as `readable` says, in the same order.
 fn mock_folder_read(app: &mut App, readable: Vec<bool>) {
-    app.filesystem_folder_read = Box::new(move |folders: Vec<PathBuf>, generation| {
+    app.filesystem_folder_read = Box::new(move |folders: Vec<PathBuf>, generation, guard| {
         let folders = folders
             .into_iter()
             .zip(readable.clone())
             .map(|(path, readable)| FolderStatus { path, readable })
             .collect();
-        let (tx, rx) = std::sync::mpsc::channel();
-        tx.send(FilesystemFolderCompletion {
+        guard.answer(FilesystemFolderCompletion {
             generation,
             folders,
-        })
-        .expect("the test holds the read's receiver");
-        FilesystemFolderReceiver { generation, rx }
+        });
     });
 }
 

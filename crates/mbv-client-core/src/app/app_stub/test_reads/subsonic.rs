@@ -5,13 +5,13 @@
 //! their own child module so `test_reads.rs` stays within its line ceiling, as
 //! the Audiobookshelf seeds do.
 
+use crate::app::inbox::LinkId;
 use mbv_subsonic::{SubsonicAuth, SubsonicClient, SubsonicError};
 
 use super::super::App;
 use crate::app::dispatch::session::service_startup::{
     SubsonicSetupRequest, SubsonicStartupCompletion, SubsonicValidatedCandidate, SubsonicWorkerStep,
 };
-use crate::app::state::service_setup::Worker;
 
 /// What the next Subsonic setup Save answers: the candidate a server that
 /// accepts the typed values yields, or the failure a refusing one reports.
@@ -60,14 +60,14 @@ impl App {
         &mut self,
         admitted: bool,
     ) -> std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd> {
-        let (mut remote, player_rx, command_rx) =
+        let (mut remote, _, command_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
         compatibility.set(mbv_ctrl::CTRL_CAP_SUBSONIC_QUEUE, admitted);
         remote.set_ctrl_compatibility_for_test(compatibility);
         let always_play_next = self.player.always_play_next;
         self.player = mbv_player::PlayerProxy::from_remote(remote, always_play_next);
-        self.player_rx = player_rx;
+        self.player_link = LinkId::fresh();
         // The construction's own preference sync lands on the channel before
         // the caller starts, as `stub_app_with_queue_and_cmd_rx` drains it.
         while command_rx.try_recv().is_ok() {}
@@ -110,10 +110,8 @@ impl App {
     /// the form reports the outcome and nothing is saved.
     #[cfg(any(test, feature = "test"))]
     pub fn answer_subsonic_setup_test_for_test(&mut self, result: Result<(), SubsonicError>) {
-        self.subsonic_setup_test = Box::new(move |_server_url, _username, _password| {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let _ = tx.send(result.clone().map_err(|error| error.to_string()));
-            rx
+        self.subsonic_setup_test = Box::new(move |_server_url, _username, _password, guard| {
+            guard.answer(result.clone().map_err(|error| error.to_string()));
         });
     }
 
@@ -127,13 +125,11 @@ impl App {
         &mut self,
         folders: Vec<mbv_subsonic::MusicFolder>,
     ) {
-        self.subsonic_folder_load = Box::new(move |_config, generation| {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let _ = tx.send(SubsonicStartupCompletion {
+        self.subsonic_folder_load = Box::new(move |_config, generation, guard| {
+            guard.answer(SubsonicStartupCompletion {
                 generation,
                 result: Ok(SubsonicWorkerStep::Listed(folders.clone())),
             });
-            Worker { generation, rx }
         });
     }
 
@@ -141,15 +137,13 @@ impl App {
     /// attempt's request, as the worker does.
     #[cfg(any(test, feature = "test"))]
     fn answer_subsonic_setup_for_test(&mut self, answer: SetupAnswer) {
-        self.subsonic_setup_validation = Box::new(move |request: SubsonicSetupRequest| {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let _ = tx.send(answer.result(
+        self.subsonic_setup_validation = Box::new(move |request: SubsonicSetupRequest, guard| {
+            guard.answer(answer.result(
                 &request.server_url,
                 &request.username,
                 &request.password,
                 request.levels,
             ));
-            rx
         });
     }
 }

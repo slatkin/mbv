@@ -4,7 +4,7 @@
 //! Owner's refusal of a second window ends the run through the quit edge with
 //! nothing shown. No window, no live Owner, and no activation runs.
 
-use mbv_client_core::{ClientTickHost, WindowFocusRequest};
+use mbv_client_core::WindowFocusRequest;
 use mbv_ctrl::player::PlayerEvent;
 
 use crate::{assert_no_batch, test_core_with};

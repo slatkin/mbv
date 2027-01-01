@@ -402,7 +402,6 @@ impl App {
         }
         let answered = self
             .queue_link(self.playing_queue_link())
-            .0
             .remote()
             .supports_answered_queue_ops();
         // Row 5.3 (design D6): play replaces the owner queue with exactly

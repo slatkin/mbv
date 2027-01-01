@@ -7,9 +7,9 @@
 //! Production spawns one worker per searchable Service, so a test that needs
 //! a landed answer without waiting on a thread pushes it here. The App-side
 //! drain (`App::drain_gui_search_results`, `mbv-gui`) is the code that applies
-//! it, exactly as the GUI tick host runs it. A test build leaves the Search
-//! channel unrelayed (`RuntimeChannels::with_waking_search`), which is what
-//! makes a send-then-drain assertion hold on the sending thread.
+//! it, exactly as the GUI tick host runs it. The answer goes straight onto the
+//! App's inbox with no relay thread, which is what makes a send-then-read
+//! assertion hold on the sending thread.
 
 use super::super::App;
 use mbv_ui_model::search_sidebar::{GlobalSearchHit, GlobalSearchResponse, SearchService};
@@ -21,7 +21,7 @@ impl App {
     /// under test in the stale-response case.
     #[cfg(any(test, feature = "test"))]
     pub fn send_gui_search_response_for_test(&self, response: GlobalSearchResponse) {
-        let _ = self.channels.search_tx.send(response);
+        let _ = self.inbox.search_sender().send(response);
     }
 
     /// Push one Service's hits onto the App's search channel, as the worker

@@ -158,6 +158,7 @@ impl GuiCore {
         resolve::resolve(&projection, act)
     }
 
+    #[must_use]
     pub fn gui_playlists(&self) -> Option<GuiPlaylistsProjection> {
         self.gui.playlists_screen_open.then(|| {
             let playlists: Vec<GuiPlaylistRowProjection> =

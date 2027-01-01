@@ -150,14 +150,14 @@ fn session_output_owner_app(
     std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>,
 ) {
     let mut app = make_app_stub();
-    let (mut remote, player_rx, cmd_rx) =
+    let (mut remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
     compatibility.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
     compatibility.set(mbv_ctrl::CTRL_CAP_EMBY_SESSION_OUTPUT, true);
     remote.set_ctrl_compatibility_for_test(compatibility);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    app.player_rx = player_rx;
+    app.player_link = LinkId::fresh();
     app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
     app.player
         .remote()
@@ -282,9 +282,9 @@ fn the_fork_esc_answer_switches_without_stopping_the_prior_playback() {
 
     let _guard = DIRECT_CONNECT_TEST_LOCK.lock().unwrap();
     *DIRECT_CONNECT_OVERRIDE.lock().unwrap() = Some(|_endpoint| {
-        let (remote, rx, _cmds) =
+        let (remote, _rx, _cmds) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
-        Ok((remote, rx))
+        Ok(remote)
     });
     let (mut app, cmd_rx) = session_output_owner_app(true);
     app.panel_targets = vec![PanelTarget::Emby(Box::new(direct_endpoint_session(
@@ -323,9 +323,9 @@ fn activating_a_session_with_no_active_slot_skips_the_fork() {
 
     let _guard = DIRECT_CONNECT_TEST_LOCK.lock().unwrap();
     *DIRECT_CONNECT_OVERRIDE.lock().unwrap() = Some(|_endpoint| {
-        let (remote, rx, _cmds) =
+        let (remote, _rx, _cmds) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
-        Ok((remote, rx))
+        Ok(remote)
     });
     let (mut app, cmd_rx) = session_output_owner_app(false);
     app.panel_targets = vec![PanelTarget::Emby(Box::new(direct_endpoint_session(
@@ -365,9 +365,9 @@ fn activating_the_already_output_device_skips_the_fork() {
 
     let _guard = DIRECT_CONNECT_TEST_LOCK.lock().unwrap();
     *DIRECT_CONNECT_OVERRIDE.lock().unwrap() = Some(|_endpoint| {
-        let (remote, rx, _cmds) =
+        let (remote, _rx, _cmds) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
-        Ok((remote, rx))
+        Ok(remote)
     });
     let (mut app, cmd_rx) = session_output_owner_app(true);
     app.panel_targets = vec![PanelTarget::Emby(Box::new(direct_endpoint_session(

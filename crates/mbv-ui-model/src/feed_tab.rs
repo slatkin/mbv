@@ -1,6 +1,5 @@
 use mbv_config::FeedSubscription;
 use mbv_queue::FeedEntry;
-use std::sync::mpsc;
 
 /// Watched-state filter for the Feeds tab. Cycles
 /// `All -> Watched -> Unwatched -> All` on unmodified `w`.
@@ -76,7 +75,7 @@ pub struct FeedTabRefreshResult {
 }
 
 /// Mutable state held by the Feeds tab.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct FeedTabState {
     /// Configured subscriptions copied from `Config.feeds` at startup.
     pub subscriptions: Vec<FeedSubscription>,
@@ -92,26 +91,10 @@ pub struct FeedTabState {
     /// Number of background fetch results still expected. When this
     /// reaches zero, `loading` transitions to `false`.
     pub pending_results: usize,
-    /// Channel receiver for background fetch results. `None` after first
-    /// take (drained once per tick).
-    pub refresh_rx: Option<mpsc::Receiver<FeedTabRefreshResult>>,
-    /// Channel sender clone for spawning fetches.
-    pub refresh_tx: mpsc::Sender<FeedTabRefreshResult>,
-}
-
-impl Default for FeedTabState {
-    fn default() -> Self {
-        let (tx, rx) = mpsc::channel();
-        Self {
-            subscriptions: Vec::new(),
-            entries: Vec::new(),
-            all_entries: Vec::new(),
-            loading: false,
-            pending_results: 0,
-            refresh_rx: Some(rx),
-            refresh_tx: tx,
-        }
-    }
+    /// Tag of the current fetch generation. A fetch tags its result with the
+    /// generation it started in; stopping the Feeds Service takes a new
+    /// generation, so the drain ignores the results of fetches still running.
+    pub fetch_generation: u64,
 }
 
 impl FeedTabState {

@@ -35,6 +35,7 @@ impl App {
     }
 
     /// Whether the run loop should touch the terminal this tick.
+    #[must_use]
     pub fn wants_terminal_render(
         &self,
         had_events: bool,
@@ -53,6 +54,7 @@ impl App {
     /// between "just started" and "just finished" with nothing in between.
     /// Falls back to a slow 1 s cadence when nothing is changing, to avoid
     /// spinning the terminal for no reason.
+    #[must_use]
     pub fn render_interval(&self) -> Duration {
         if self.visualizer.is_some() {
             return Duration::from_millis(16);

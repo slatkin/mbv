@@ -89,7 +89,7 @@ fn peer_owner_hand_off_app_with_peer_queue(
     let (mut peer, _peer_rx, peer_cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(peer_queue, 0);
     peer.set_ctrl_compatibility_for_test(peer_compat);
-    let (_dropped_tx, attach_rx) = mpsc::channel();
+    let (attach_rx, _dropped_tx) = app.new_link_for_test();
     app.switch_to_direct_remote(
         &target,
         peer,

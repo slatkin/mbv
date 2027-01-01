@@ -232,8 +232,12 @@ pub(super) fn install_emby_runtime(
     if let Some(previous_ws) = ws_send_tx.take() {
         previous_ws.shutdown();
     }
-    let (ws_tx, ws_rx) = std::sync::mpsc::channel();
-    let ws_sender = mbv_ws::start(next.client.lock().unwrap().ws_url(), ws_tx);
+    let ws_merged_tx = merged_tx.clone();
+    let ws_sender = mbv_ws::start(next.client.lock().unwrap().ws_url(), move |event| {
+        ws_merged_tx
+            .send(DaemonEvent::Ws { generation, event })
+            .is_ok()
+    });
     *ws_send_tx = Some(ws_sender.clone());
     ctx.player.update_emby_runtime(
         values.server_url.clone(),
@@ -244,12 +248,6 @@ pub(super) fn install_emby_runtime(
         let direct_commands = direct_commands.to_vec();
         let next_client = next.client.lock().unwrap().clone();
         move || next_client.register_capabilities_with_options(&direct_commands, audio_only)
-    });
-    let merged_tx = merged_tx.clone();
-    std::thread::spawn(move || {
-        for event in ws_rx {
-            let _ = merged_tx.send(DaemonEvent::Ws { generation, event });
-        }
     });
     let _ = ws_sender.send_text("{\"MessageType\":\"KeepAlive\"}".to_string());
 }

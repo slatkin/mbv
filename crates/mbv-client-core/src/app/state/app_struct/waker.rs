@@ -1,51 +1,50 @@
-//! The `App`'s Client-waker and Owner-start handles (design D7 and D9 of
-//! `extract-client-core`): the shared wake handle every Owner-snapshot relay
-//! carries, the Owner program the Client starts, and the waking relay an
-//! attached event channel is wrapped in.
+//! The `App`'s mailbox sender and Owner-start handles (design D7 and D9 of
+//! `extract-client-core`): the sender a Client's input queue wakes the core
+//! through, and the Owner program the Client starts.
 //!
-//! The group is cohesive — one waker value and the two places it decides who
-//! starts the Owner and how an event reaches the drain — so it sits in its own
-//! child module of `app_struct` and keeps that file within its line ceiling.
-
-use mbv_ctrl::player::PlayerEvent;
-use std::sync::mpsc;
+//! The group is cohesive — the sender handles and the place that decides who
+//! starts the Owner — so it sits in its own child module of `app_struct` and
+//! keeps that file within its line ceiling.
 
 use super::App;
+use crate::app::AppEventSender;
 
 impl App {
-    /// The shared wake handle this `App` hands to its Owner-snapshot relays
-    /// (design D7 of `extract-client-core`). The Client core shares it, so the
-    /// waker the Client installs reaches every relay, including one the
-    /// initial attach already spawned.
+    /// A clone of the mailbox sender a Client's input queue wakes the core
+    /// thread through (design D3 of `event-driven-core-mailbox`). The wake
+    /// lands on this `App`'s mailbox, the channel the core thread waits on.
     #[must_use]
-    pub fn client_waker(&self) -> crate::app::ClientWaker {
-        self.client_waker.clone()
+    pub fn client_input_sender(&self) -> AppEventSender {
+        self.inbox.sender()
     }
 
     /// The sender a GUI Library fetch worker clones (design D5 of
     /// `decouple-client-core`): the worker sends its result here instead of
-    /// the shared library event channel, and the GUI Client's core drains it
-    /// in `ClientTickHost::drain_client_events`. A TUI Client never starts one
+    /// the shared library event channel, and the GUI Client drains it through
+    /// `take_one_library_fetch_event`. A TUI Client never starts one
     /// of these fetches.
+    #[must_use]
     pub fn library_fetch_event_sender(
         &self,
     ) -> crate::app::state::library_fetch_events::LibraryFetchEventSender {
-        self.library_fetch_events.sender()
+        crate::app::state::library_fetch_events::LibraryFetchEventSender::new(
+            self.inbox.client_library_fetch_sender(),
+        )
     }
 
     /// Take one queued Client-only fetch result (design D5 of
-    /// `decouple-client-core`), for the GUI's `ClientTickHost::drain_client_events`
+    /// `decouple-client-core`), for the GUI's `GuiCore::drain_client_event`
     /// and for a test that drains over the `App` it holds.
     pub fn take_one_library_fetch_event(
-        &self,
+        &mut self,
     ) -> Option<crate::app::state::library_fetch_events::LibraryFetchEvent> {
-        self.library_fetch_events.try_take()
+        self.inbox.next_client_library_fetch()
     }
 
     /// Land one Client-only fetch result on this `App`'s channel, as a fetch
     /// worker would (design D5 of `decouple-client-core`): a dependent Client's
-    /// test scripts the result instead of starting a worker, so the next tick's
-    /// `drain_client_events` takes it from the same channel production fills.
+    /// test scripts the result instead of starting a worker, so the next step's
+    /// `take_one_library_fetch_event` takes it from the same channel production fills.
     #[cfg(any(test, feature = "test"))]
     #[doc(hidden)]
     pub fn send_library_fetch_event_for_test(
@@ -56,14 +55,14 @@ impl App {
     }
 
     /// Wait up to `timeout` for one queued Client-only fetch result (task 8.3
-    /// of `decouple-client-core`), for a test drain that has no tick to wake
+    /// of `decouple-client-core`), for a test drain that has no step to wake
     /// it.
     #[cfg(any(test, feature = "test"))]
     pub fn wait_for_one_library_fetch_event_for_test(
-        &self,
+        &mut self,
         timeout: std::time::Duration,
     ) -> Option<crate::app::state::library_fetch_events::LibraryFetchEvent> {
-        self.library_fetch_events.wait_take_for_test(timeout)
+        self.inbox.recv_client_library_fetch_within(timeout)
     }
 
     /// Record the Owner program this Client starts (design D9 of
@@ -110,17 +109,5 @@ impl App {
             owner_exe: self.owner_exe.as_deref(),
             log_level: None,
         })
-    }
-
-    /// Relay one freshly attached Owner event channel through the wake
-    /// relay (design D7 of `extract-client-core`): forwarded events reach the
-    /// drain in order and each send wakes the Client. Receivers already
-    /// behind a relay — a resumed suspended home link included — must not
-    /// be re-wrapped.
-    pub(in crate::app) fn waking_player_rx(
-        &self,
-        rx: mpsc::Receiver<PlayerEvent>,
-    ) -> mpsc::Receiver<PlayerEvent> {
-        crate::app::spawn_waking_relay(rx, self.client_waker.clone())
     }
 }

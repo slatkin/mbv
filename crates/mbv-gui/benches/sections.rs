@@ -9,14 +9,13 @@
 //! of nextest.
 
 use std::hint::black_box;
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::Duration;
+use std::sync::mpsc::{self, Receiver};
 
 use criterion::measurement::WallTime;
 use criterion::{BenchmarkGroup, Criterion, criterion_group, criterion_main};
 use mbv_client_core::{
-    App, ClientTickHost, stub_app_with_completed_emby_startup_and_contents,
-    stub_app_with_playing_queue, stub_app_with_queue,
+    App, stub_app_with_completed_emby_startup_and_contents, stub_app_with_playing_queue,
+    stub_app_with_queue,
 };
 use mbv_config::TestStateDirGuard;
 use mbv_emby::EmbyClient;
@@ -26,8 +25,8 @@ use mbv_gui::bridge::keys::KeyTarget;
 use mbv_gui::bridge::library::GuiLibraryCommand;
 use mbv_gui::bridge::sections::GuiSectionBatch;
 use mbv_gui::core_thread::{
-    CoreInput, CoreThread, FocusWindowSink, PinnedWindowSink, QuitSink, SectionSink,
-    StopVideoRouteSink, WindowVideoSink,
+    CoreInput, CoreInputSender, CoreThread, FocusWindowSink, PinnedWindowSink, QuitSink,
+    SectionSink, StopVideoRouteSink, WindowVideoSink, core_input_channel,
 };
 use mbv_gui::gui_core::GuiCore;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
@@ -66,7 +65,7 @@ struct Harness {
     /// so the client keeps its transport.
     _http: Option<MockHttp>,
     core: CoreThread,
-    tx: Sender<CoreInput>,
+    tx: CoreInputSender,
     batches: Receiver<GuiSectionBatch>,
     _quits: Receiver<()>,
 }
@@ -74,7 +73,7 @@ struct Harness {
 impl Harness {
     fn new(app: App, http: Option<MockHttp>) -> Self {
         let state_dir = TestStateDirGuard::new_at(env!("CARGO_TARGET_TMPDIR"));
-        let (tx, rx) = mpsc::channel();
+        let (tx, queue) = core_input_channel(app.client_input_sender());
         let (batch_tx, batches) = mpsc::channel();
         let sink: SectionSink = Box::new(move |batch| {
             let _ = batch_tx.send(batch);
@@ -89,7 +88,7 @@ impl Harness {
         let stop_video_route: StopVideoRouteSink = Box::new(|| {});
         let mut core = CoreThread::new(
             GuiCore::new(app),
-            rx,
+            queue,
             sink,
             quit,
             pin_toggle,
@@ -97,8 +96,7 @@ impl Harness {
             focus_window,
             stop_video_route,
         );
-        core.set_idle_cadence_for_test(Duration::ZERO);
-        core.install_waker(tx.clone());
+        core.set_nonblocking_wait_for_test(true);
         Self {
             _state_dir: state_dir,
             _http: http,

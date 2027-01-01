@@ -177,7 +177,7 @@ impl App {
                 // side effects are order-sensitive); the
                 // computed content travels into the stored
                 // `home_content` via lib_tx (task 5.3d).
-                let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+                let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
                     ModelContentEvent::HomeContentRefreshed(Box::new(content)),
                 ));
             }
@@ -207,7 +207,7 @@ impl App {
             self.playlists_loading = false;
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || match client.get_playlists() {
             Ok(items) => {
                 let _ = tx.send(LibEvent::Playlist(PlaylistEvent::ListLoaded(items)));
@@ -224,7 +224,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             if let Err(e) = client.rename_playlist(&playlist_id, &new_name) {
                 let _ = tx.send(LibEvent::Error(format!("Rename failed: {e}")));
@@ -246,7 +246,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             if let Err(e) = client.delete_playlist(&playlist_id) {
                 let _ = tx.send(LibEvent::Error(format!("Delete failed: {e}")));
@@ -275,7 +275,7 @@ impl App {
             self.playlists_open_loading = false;
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let playlist_id = playlist.id.clone();
         std::thread::spawn(move || match client.get_playlist_items(&playlist_id) {
             Ok(items) => {
@@ -512,7 +512,7 @@ impl App {
             self.end_home_recent_refresh(mbv_queue::ServiceKind::Emby, epoch);
             return;
         }
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             for (library_id, tvshows) in libraries {
                 let latest = if tvshows {
@@ -579,7 +579,7 @@ impl App {
             return;
         }
         let config = self.config.lock().unwrap().clone();
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let Ok((client, key)) =
                 crate::app::dispatch::session::service_startup::audiobookshelf_client(&config)

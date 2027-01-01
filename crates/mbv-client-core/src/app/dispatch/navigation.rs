@@ -333,6 +333,7 @@ impl App {
     /// The shared track-resolution sequence behind both `grouped_track_play_action`
     /// and `play_album_track`: read the album's cached track list, keep only
     /// playable tracks, sort them, and locate `track_id`'s resulting position.
+    #[must_use]
     pub fn resolve_playable_album_tracks(
         &self,
         album_id: &str,

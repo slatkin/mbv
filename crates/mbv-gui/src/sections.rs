@@ -3,24 +3,23 @@
 //! built value, the revision that value carries, and whether the window holds
 //! that revision.
 //!
-//! [`SectionLedger::collect`] builds the compared sections on every tick and
+//! [`SectionLedger::collect`] builds the compared sections on every collect and
 //! compares them with their last built value. It builds the gated sections only
 //! when a mark names them (design D3), and it sends a section only when the
 //! window does not hold its revision. The result is one [`GuiSectionBatch`],
 //! or `None` when the window already holds everything.
 //!
-//! The Client core's step calls `collect` once per tick that did not ask for a
-//! restart (design D2), and sends the batch it returns. The ledger is the only
-//! builder of the sections.
+//! The GUI core thread's step calls `collect` only when an event landed, a
+//! non-`Art`/`Layout` input ran, a due deadline fired, or a restart or a test
+//! asked for it (design D5 of `event-driven-core-mailbox`), and sends the batch
+//! it returns. The ledger is the only builder of the sections.
 
-mod deadlines;
 pub(crate) mod library;
 mod marks;
 mod playhead;
+mod playhead_compare;
 
-#[cfg(any(test, feature = "test"))]
-pub use marks::client_event_marks;
-pub(crate) use marks::{DrainHook, marks_for_hook};
+pub(crate) use marks::marks_for_origin;
 
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -46,10 +45,10 @@ use crate::bridge::frame::speaker::GuiSpeakerControl;
 use crate::bridge::frame::theme::GuiTheme;
 use crate::bridge::sections::{GuiSection, GuiSectionBatch};
 
-use self::deadlines::DeadlineMarks;
+use self::playhead_compare::PlayheadCompare;
 
-/// One section of the window (design D1). The compared sections build on every
-/// tick, so a mark on one of them changes nothing; the gated sections need a
+/// One section of the window (design D1). The compared sections build at every
+/// collect, so a mark on one of them changes nothing; the gated sections need a
 /// mark to build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -69,11 +68,11 @@ pub enum Section {
     Playlists,
     Snapcast,
     /// The reader's own section (change `add-opds-ebook-reader`, design D4). A
-    /// compared section: the reader's commands land on the core and no drain
-    /// names it, so it is built on every tick.
+    /// gated section (design D7 of `event-driven-core-mailbox`): each writer of
+    /// its sources marks it, at its input or its origin.
     Reader,
     /// Every GUI list's marks but the Queue's. A compared section: a press
-    /// moves a mark and no drain names it, so it is built on every tick.
+    /// moves a mark and no drain names it, so it is built at every collect.
     Marks,
 }
 
@@ -85,6 +84,8 @@ const GATED_SECTIONS: &[Section] = &[
     Section::Search,
     Section::Settings,
     Section::Playlists,
+    Section::Snapcast,
+    Section::Reader,
 ];
 
 /// What one [`SectionLedger::collect`] reads: the GUI core whose read-only
@@ -95,10 +96,9 @@ pub struct SectionSources<'a> {
     /// The GUI Client's core the sections read.
     pub core: &'a mut GuiCore,
     /// The Queue Surface state. The caller has already adopted the Queue
-    /// projection into it for this tick.
+    /// projection into it for this step.
     pub queue: &'a QueueSurface,
-    /// The tick's clock: the deadline reads compare against it (design D3 rule
-    /// 3).
+    /// The step's clock: the playhead anchor's drift rule reads it.
     pub now: Instant,
 }
 
@@ -209,15 +209,16 @@ pub struct SectionLedger {
     settings: Slot<Option<GuiSettingsFrame>>,
     /// The Playlists screen's list frame, `None` while the screen is closed.
     playlists: Slot<Option<GuiListFrame>>,
-    /// The Snapcast rows' frame. The Snapcast runtime drains in the Client
-    /// core's run loop, outside the GUI's drain hooks, so this section is
-    /// compared like the toast cards: it rebuilds every tick.
+    /// The Snapcast rows' frame. A gated section (design D7 of
+    /// `event-driven-core-mailbox`): the Snapcast origin and the screen's writers
+    /// mark it. It adopts after `Library`, because the Library build can close
+    /// the screen.
     snapcast: Slot<GuiSnapcastFrame>,
-    /// The reader's own section (design D4): the book the reader has open.
-    /// Compared every tick, like the toast cards: the reader's commands write
-    /// the core and no drain names it.
+    /// The reader's own section (design D4): the book the reader has open. A
+    /// gated section (design D7 of `event-driven-core-mailbox`): the reader's
+    /// commands, the Library origin, and the startup origin mark it.
     reader: Slot<Option<GuiReaderFrame>>,
-    /// Every GUI list's marks but the Queue's. Compared every tick, like the
+    /// Every GUI list's marks but the Queue's. Compared at every collect, like the
     /// toast cards: a press writes the store and no deadline or drain names it.
     marks: Slot<GuiMarksFrame>,
     /// The playhead anchor (design D5): the last sent anchor, the revision it
@@ -225,9 +226,8 @@ pub struct SectionLedger {
     /// anchor; the window predicts the position between anchors.
     playhead: Slot<GuiPlayhead>,
     marked: HashSet<Section>,
-    /// The deadline and playhead values the last tick sampled (design D3 rules
-    /// 3 and 4).
-    deadlines: DeadlineMarks,
+    /// The playhead the last collect sampled (design D3 rule 4).
+    playhead_compare: PlayheadCompare,
     /// The anchor compare's own state (design D5): the last observed position
     /// and the `Instant` the last anchor went out.
     playhead_anchor: playhead::PlayheadAnchor,
@@ -264,7 +264,7 @@ impl Default for SectionLedger {
             marks: Slot::default(),
             playhead: Slot::default(),
             marked: HashSet::new(),
-            deadlines: DeadlineMarks::new(Instant::now()),
+            playhead_compare: PlayheadCompare::default(),
             playhead_anchor: playhead::PlayheadAnchor::new(Instant::now()),
             audit: false,
         };
@@ -406,7 +406,7 @@ impl SectionLedger {
         self.playhead_anchor.reset();
     }
 
-    /// Build the sections this tick reads and return the batch of the sections
+    /// Build the sections this step reads and return the batch of the sections
     /// the window does not hold, or `None` when it holds all of them. Consumes
     /// the marks.
     pub fn collect(&mut self, sources: SectionSources<'_>) -> Option<GuiSectionBatch> {
@@ -415,7 +415,7 @@ impl SectionLedger {
         // One playback projection read feeds the playback section and the
         // overlay, so they cannot disagree.
         let playback = core.app().queue_playback_projection();
-        self.deadlines.sample(core, now, &mut marked);
+        self.playhead_compare.sample(core, &mut marked);
         // The frame's reset counter is read before the core's longer read
         // borrow, so both borrows stay sequential.
         let reset_epoch = core.gui_ui_reset_epoch();
@@ -427,7 +427,7 @@ impl SectionLedger {
         let offsets = app.queue_end_offsets();
         // The header's chooser facts read the same shown queue and entry list
         // the projections above read, so the frame cannot disagree inside one
-        // tick.
+        // step.
         let header = core.gui_queue_header_projection();
         // The Queue header's video-in-window toggle (design D5 of
         // `toggle-video-in-window`): the flag, offered only while the toggle
@@ -453,13 +453,6 @@ impl SectionLedger {
                 .map(GuiOverlayFrame::from),
         );
         let artwork = card_artwork_ref(&core.app_mut().queue_card_artwork());
-        // The Snapcast screen's frame, read once: the art request and the
-        // adopted section read the same value, so they cannot disagree inside
-        // one tick. The screen's rows name the Snapserver's art URLs, and the
-        // cache fetches them while the Settings screen shows the section
-        // (design D8 of `add-snapcast-service`).
-        let snapcast = core.gui_snapcast_frame();
-        core.gui_snapcast_request_stream_art(&snapcast);
         let app = core.app();
         // The GUI-only fact (gui-art-player-overlay design D5): the auto-hide
         // preference the core owns. A core read.
@@ -494,9 +487,16 @@ impl SectionLedger {
         // them (design D5).
         self.playhead_anchor
             .sample(&mut self.playhead, &playback, queue, now);
-        self.snapcast.adopt(snapcast);
-        self.reader.adopt(core.gui_reader_frame());
         self.adopt_marked_gated(core, &marked);
+        // The Snapcast stream art (design D7 of `event-driven-core-mailbox`): the
+        // request reads the value the Snapcast slot holds, on every collect, so an
+        // evicted or interrupted image gets its retry, and no frame is built for it.
+        // The screen's rows name the Snapserver's art URLs, and the cache fetches
+        // them while the Settings screen shows the section (design D8 of
+        // `add-snapcast-service`).
+        if let Some(frame) = self.snapcast.value.as_ref() {
+            core.gui_snapcast_request_stream_art(frame);
+        }
         // The marks section (every GUI list but the Queue): the store drops a
         // mark whose row the window no longer paints, so a refresh or a closed
         // subtree cannot leave a selection nothing acts on.
@@ -532,6 +532,14 @@ impl SectionLedger {
             audit_clean(Section::Library, &self.library, &pass.neutral);
             audit_clean(Section::Library, &self.row_menu, &pass.row_menu);
         }
+        if !marked.contains(&Section::Snapcast) {
+            let snapcast = core.gui_snapcast_frame();
+            audit_clean(Section::Snapcast, &self.snapcast, &snapcast);
+        }
+        if !marked.contains(&Section::Reader) {
+            let reader = core.gui_reader_frame();
+            audit_clean(Section::Reader, &self.reader, &reader);
+        }
         if !marked.contains(&Section::Search) {
             let search = core.gui_search_list_frame();
             audit_clean(Section::Search, &self.search, &search);
@@ -563,6 +571,14 @@ impl SectionLedger {
                     self.library.value.as_ref().and_then(Option::as_ref),
                 );
             }
+        }
+        // `Snapcast` adopts after `Library`: the Library build can close the
+        // Snapcast screen (fact 5 of `event-driven-core-mailbox`).
+        if marked.contains(&Section::Snapcast) {
+            self.snapcast.adopt(core.gui_snapcast_frame());
+        }
+        if marked.contains(&Section::Reader) {
+            self.reader.adopt(core.gui_reader_frame());
         }
         if marked.contains(&Section::Search) {
             self.search.adopt(core.gui_search_list_frame());

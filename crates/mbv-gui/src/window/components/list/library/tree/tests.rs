@@ -9,7 +9,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use dioxus_native::prelude::*;
 use rstest::rstest;
@@ -19,7 +18,7 @@ use crate::bridge::frame::list::{
     GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::window::channel::CoreLink;
 use crate::window::components::list::row::WellEdge;
 use crate::window::components::list::viewport::ListRows;
@@ -65,7 +64,7 @@ fn key(name: &str) -> GuiRowKey {
 }
 
 /// The act the core link received, if any.
-fn sent_act(rx: &mpsc::Receiver<CoreInput>) -> Option<GuiListAct> {
+fn sent_act(rx: &TestInputReceiver) -> Option<GuiListAct> {
     match rx.try_recv().ok()? {
         CoreInput::List(intent) => Some(intent.act),
         _ => None,
@@ -309,7 +308,7 @@ struct ToggleCase {
 /// The window state the tree's sink leaves after `acts`, applied over `initial`:
 /// the tree's own half of the acts, without the core.
 fn toggled(frame: &GuiListFrame, initial: ListState, acts: &[GuiListAct]) -> ListState {
-    let (tx, _rx) = mpsc::channel::<CoreInput>();
+    let (tx, _rx) = test_input_channel();
     let case = ToggleCase {
         frame: frame.clone(),
         initial,
@@ -318,7 +317,7 @@ fn toggled(frame: &GuiListFrame, initial: ListState, acts: &[GuiListAct]) -> Lis
     };
     let answer = Rc::clone(&case.answer);
     let mut vdom = VirtualDom::new_with_props(
-        |(tx, case): (mpsc::Sender<CoreInput>, ToggleCase)| {
+        |(tx, case): (CoreInputSender, ToggleCase)| {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = case.frame.id.clone();
@@ -346,11 +345,11 @@ fn toggled(frame: &GuiListFrame, initial: ListState, acts: &[GuiListAct]) -> Lis
 /// `Toggle` act for that row's identity.
 #[test]
 fn a_toggle_opens_its_row_and_sends_its_act() {
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let (tx, rx) = test_input_channel();
     let open = Rc::new(RefCell::new(Vec::new()));
     let captured = Rc::clone(&open);
     let mut vdom = VirtualDom::new_with_props(
-        |(tx, captured): (mpsc::Sender<CoreInput>, Rc<RefCell<Vec<GuiRowKey>>>)| {
+        |(tx, captured): (CoreInputSender, Rc<RefCell<Vec<GuiRowKey>>>)| {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = list_id();
@@ -510,11 +509,11 @@ fn an_open_seasons_episodes_share_the_seasons_well_run() {
 /// its own row, and the commit closes the draft.
 #[test]
 fn the_field_row_commit_sends_rename_for_its_row() {
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let (tx, rx) = test_input_channel();
     let closed = Rc::new(Cell::new(false));
     let captured = Rc::clone(&closed);
     let mut vdom = VirtualDom::new_with_props(
-        |(tx, captured): (mpsc::Sender<CoreInput>, Rc<Cell<bool>>)| {
+        |(tx, captured): (CoreInputSender, Rc<Cell<bool>>)| {
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = list_id();
@@ -699,7 +698,7 @@ fn an_accordion_close_keeps_the_opened_rows_offset_in_view() {
     let captured = Rc::clone(&answer);
     let mut vdom = VirtualDom::new_with_props(
         |(frame, captured): (GuiListFrame, AnchorAnswer)| {
-            let (tx, _rx) = mpsc::channel::<CoreInput>();
+            let (tx, _rx) = test_input_channel();
             let states = use_hook(ListStates::new);
             let link = use_hook(move || CoreLink::new(tx));
             let id = frame.id.clone();

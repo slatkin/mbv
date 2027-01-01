@@ -12,7 +12,6 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use dioxus_native::prelude::*;
 use rstest::rstest;
@@ -26,7 +25,7 @@ use crate::bridge::frame::list::{
 use crate::bridge::frame::summary::{GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode};
 use crate::bridge::intent::{GuiListAct, GuiListIntent};
 use crate::bridge::keys::{DomKey, DomModifiers};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::gui_core::GuiListLayout;
 use crate::window::channel::CoreLink;
 use crate::window::components::list::library::grid::library_rows;
@@ -173,7 +172,7 @@ fn pointer(with_row: bool) -> PointerTarget {
 }
 
 /// The act the core link received, if any.
-fn sent_act(rx: &mpsc::Receiver<CoreInput>) -> Option<GuiListAct> {
+fn sent_act(rx: &TestInputReceiver) -> Option<GuiListAct> {
     match rx.try_recv().ok()? {
         CoreInput::List(intent) => Some(intent.act),
         _ => None,
@@ -184,11 +183,11 @@ fn sent_act(rx: &mpsc::Receiver<CoreInput>) -> Option<GuiListAct> {
 /// state's signals need one — and report the map's outcome and the act the
 /// core link received.
 fn routed(key: &'static str, with_row: bool) -> (Option<KeyOutcome>, Option<GuiListAct>) {
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let (tx, rx) = test_input_channel();
     let outcome: Rc<Cell<Option<KeyOutcome>>> = Rc::new(Cell::new(None));
     let mut vdom = VirtualDom::new_with_props(
         |(tx, outcome, key, with_row): (
-            mpsc::Sender<CoreInput>,
+            CoreInputSender,
             Rc<Cell<Option<KeyOutcome>>>,
             &'static str,
             bool,
@@ -219,11 +218,11 @@ fn routed_summary(
     key: &'static str,
     mini_browse: bool,
 ) -> (Option<KeyOutcome>, Option<GuiListIntent>) {
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let (tx, rx) = test_input_channel();
     let outcome: Rc<Cell<Option<KeyOutcome>>> = Rc::new(Cell::new(None));
     let mut vdom = VirtualDom::new_with_props(
         |(tx, outcome, key, mini_browse): (
-            mpsc::Sender<CoreInput>,
+            CoreInputSender,
             Rc<Cell<Option<KeyOutcome>>>,
             &'static str,
             bool,
@@ -387,7 +386,7 @@ fn thumbnails_section() -> GuiLibrarySection {
 /// into, and the key to route.
 #[derive(Clone)]
 struct RouteProps {
-    tx: mpsc::Sender<CoreInput>,
+    tx: CoreInputSender,
     outcome: Rc<Cell<Option<KeyOutcome>>>,
     top: Rc<Cell<f32>>,
     key: &'static str,
@@ -397,7 +396,7 @@ struct RouteProps {
 /// way the view publishes it, and report the map's outcome, the act the core
 /// link received, and the list's scroll offset afterwards.
 fn routed_thumbnails(key: &'static str) -> (Option<KeyOutcome>, Option<GuiListAct>, f32) {
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+    let (tx, rx) = test_input_channel();
     let outcome: Rc<Cell<Option<KeyOutcome>>> = Rc::new(Cell::new(None));
     let top: Rc<Cell<f32>> = Rc::new(Cell::new(0.0));
     let props = RouteProps {

@@ -3,11 +3,12 @@
 
 use mbv_ctrl::DisconnectReason;
 use mbv_ctrl::player::PlayerEvent;
-use std::sync::mpsc;
+
+use super::events::RemoteSink;
 
 pub(super) fn apply_disconnected_event(
     reason: DisconnectReason,
-    event_tx: &mpsc::Sender<PlayerEvent>,
+    event_tx: &impl RemoteSink,
     notify: bool,
 ) {
     if !notify {
@@ -16,7 +17,7 @@ pub(super) fn apply_disconnected_event(
     let msg = disconnect_reason_message(reason).to_string();
     match reason {
         DisconnectReason::TakenOverByEmbyRemote => {
-            let _ = event_tx.send(PlayerEvent::EmbyAuthorityTaken(msg));
+            let _ = event_tx.send_player(PlayerEvent::EmbyAuthorityTaken(msg));
         }
         // Handled by the reader thread's end-of-loop logic below
         // (`is_structured_disconnect`), which sends
@@ -30,7 +31,7 @@ pub(super) fn apply_disconnected_event(
         // task 11.2), so this read loop reports the refusal and nothing more —
         // and nothing follows it, see `RemoteLine::WindowRefused`.
         DisconnectReason::GuiWindowAlreadyOpen => {
-            let _ = event_tx.send(PlayerEvent::GuiWindowAlreadyOpen);
+            let _ = event_tx.send_player(PlayerEvent::GuiWindowAlreadyOpen);
         }
     }
 }

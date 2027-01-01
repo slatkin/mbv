@@ -4,6 +4,7 @@
 //! and a run that leaves the order as it is sends nothing.
 
 use super::*;
+use crate::app::state::link_events::LinkEventSender;
 use mbv_ctrl::CtrlCmd;
 use mbv_queue::{QueueSlotId, SlotRun};
 use mbv_ui_msg::{QueueInsertAt, QueueRequest};
@@ -40,11 +41,7 @@ fn sent_runs(cmd: &CtrlCmd) -> Vec<(Vec<u64>, Option<u64>)> {
 /// the Client's own op reaches it through [`inject_local_events`].
 fn app_with_three_slots(
     move_slots_capable: bool,
-) -> (
-    App,
-    std::sync::mpsc::Receiver<CtrlCmd>,
-    std::sync::mpsc::Sender<mbv_ctrl::player::PlayerEvent>,
-) {
+) -> (App, std::sync::mpsc::Receiver<CtrlCmd>, LinkEventSender) {
     let mut compat = mbv_ctrl::CtrlCompatibility::current();
     compat.set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, true);
     compat.set(mbv_ctrl::CTRL_CAP_QUEUE_MOVE_SLOTS, move_slots_capable);
@@ -78,13 +75,13 @@ fn app_showing_a_plain_home_behind_a_capable_peer() -> (
 
     let mut compat = mbv_ctrl::CtrlCompatibility::current();
     compat.set(mbv_ctrl::CTRL_CAP_QUEUE_MOVE_SLOTS, true);
-    let (mut peer, peer_events, peer_cmd_rx) =
+    let (mut peer, _peer_events, peer_cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(make_items(2), 1);
     peer.set_ctrl_compatibility_for_test(compat);
     app.attach_direct_remote_for_test(
         "peer-host",
         peer,
-        peer_events,
+        LinkId::fresh(),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
     );
     app.show_local_current_entry();

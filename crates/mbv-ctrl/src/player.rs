@@ -21,7 +21,9 @@ pub enum SubtitleChoice {
     Track(i64),
 }
 
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "status booleans are independent observed player properties (design analysis, issue #804)"

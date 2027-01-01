@@ -157,8 +157,9 @@ fn decode_progress(payload: &Value) -> Option<AudiobookshelfProgress> {
 // Background connection thread
 // ---------------------------------------------------------------------------
 
-/// Start the background WebSocket connection thread, sending parsed
-/// [`SocketEvent`]s to `event_tx`. Sending on the returned sender signals
+/// Start the background WebSocket connection thread. Each parsed
+/// [`SocketEvent`] goes to `emit`; when it returns `false` the receiver is
+/// gone and the thread ends. Sending on the returned sender signals
 /// shutdown.
 ///
 /// The thread handles Engine.IO ping/pong heartbeats, Socket.IO authentication,
@@ -167,17 +168,17 @@ fn decode_progress(payload: &Value) -> Option<AudiobookshelfProgress> {
 pub fn start(
     ws_url: String,
     token: String,
-    event_tx: mpsc::Sender<SocketEvent>,
+    emit: impl Fn(SocketEvent) -> bool + Send + 'static,
 ) -> mpsc::Sender<()> {
     let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
-    thread::spawn(move || run_socket_thread(&ws_url, &token, &event_tx, &shutdown_rx));
+    thread::spawn(move || run_socket_thread(&ws_url, &token, &emit, &shutdown_rx));
     shutdown_tx
 }
 
 fn run_socket_thread(
     ws_url: &str,
     token: &str,
-    event_tx: &mpsc::Sender<SocketEvent>,
+    emit: &dyn Fn(SocketEvent) -> bool,
     shutdown_rx: &mpsc::Receiver<()>,
 ) {
     // Default heartbeat params from Engine.IO spec — overwritten by `open`
@@ -195,7 +196,7 @@ fn run_socket_thread(
                 shutdown_requested = match run_connected(
                     socket,
                     token,
-                    event_tx,
+                    emit,
                     shutdown_rx,
                     &mut ping_interval,
                     &mut ping_timeout,
@@ -236,7 +237,7 @@ enum ReadOutcome {
 fn run_connected(
     mut socket: tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
     token: &str,
-    event_tx: &mpsc::Sender<SocketEvent>,
+    emit: &dyn Fn(SocketEvent) -> bool,
     shutdown_rx: &mpsc::Receiver<()>,
     ping_interval: &mut Duration,
     ping_timeout: &mut Duration,
@@ -270,7 +271,7 @@ fn run_connected(
             &mut socket,
             &mut last_activity,
             token,
-            event_tx,
+            emit,
             ping_interval,
             ping_timeout,
         ) {
@@ -304,14 +305,14 @@ fn read_once(
     socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
     last_activity: &mut Instant,
     token: &str,
-    event_tx: &mpsc::Sender<SocketEvent>,
+    emit: &dyn Fn(SocketEvent) -> bool,
     ping_interval: &mut Duration,
     ping_timeout: &mut Duration,
 ) -> ReadOutcome {
     match socket.read() {
         Ok(Message::Text(txt)) => {
             *last_activity = Instant::now();
-            if !handle_text(socket, &txt, token, event_tx, ping_interval, ping_timeout) {
+            if !handle_text(socket, &txt, token, emit, ping_interval, ping_timeout) {
                 return ReadOutcome::Fatal;
             }
         }
@@ -339,7 +340,7 @@ fn handle_text(
     socket: &mut tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>,
     txt: &str,
     token: &str,
-    event_tx: &mpsc::Sender<SocketEvent>,
+    emit: &dyn Fn(SocketEvent) -> bool,
     ping_interval: &mut Duration,
     ping_timeout: &mut Duration,
 ) -> bool {
@@ -368,7 +369,7 @@ fn handle_text(
                 let _ = socket.send(Message::Text(format!("42{auth_payload}").into()));
             }
             other => {
-                if event_tx.send(other).is_err() {
+                if !emit(other) {
                     // App dropped event receiver → stop the background thread.
                     return false;
                 }

@@ -23,10 +23,13 @@ fn ready_emby_app(http: &MockHttp) -> crate::app::App {
     app
 }
 
-fn model_content_events(app: &crate::app::App, expected: usize) -> Vec<ModelContentEvent> {
+fn model_content_events(app: &mut crate::app::App, expected: usize) -> Vec<ModelContentEvent> {
     let mut events = Vec::new();
     while events.len() < expected {
-        match app.channels.lib_rx.recv().expect("fetch event") {
+        match app
+            .recv_lib_event_within_for_test(std::time::Duration::from_secs(5))
+            .expect("fetch event")
+        {
             LibEvent::ModelContent(event) => match event {
                 ModelContentEvent::HomeRecentlyAddedFetched { .. } => events.push(event),
                 // A worker's drain retires the refresh's pending mark and
@@ -65,7 +68,7 @@ fn home_emby_fetch_uses_destination_latest_rules_per_eligible_library() {
 
     let epoch = app.begin_home_recent_refresh(mbv_queue::ServiceKind::Emby);
     app.spawn_home_recently_added(mbv_queue::ServiceKind::Emby, epoch);
-    let events = model_content_events(&app, 2);
+    let events = model_content_events(&mut app, 2);
 
     let ids_of = |event: &ModelContentEvent| match event {
         ModelContentEvent::HomeRecentlyAddedFetched { source, items, .. } => (
@@ -116,7 +119,7 @@ fn home_audiobookshelf_fetch_without_setup_contributes_nothing() {
     let epoch = app.begin_home_recent_refresh(mbv_queue::ServiceKind::Audiobookshelf);
     app.spawn_home_recently_added(mbv_queue::ServiceKind::Audiobookshelf, epoch);
 
-    app.channels.lib_rx.try_recv().unwrap_err();
+    assert!(app.try_recv_lib_event().is_none());
     assert!(
         !app.home_recent_refresh_pending(),
         "a spawn that sent no worker retires its pending mark"
@@ -145,7 +148,9 @@ fn a_home_recent_refresh_is_pending_until_its_workers_drain() {
     // The recv blocks on the drain: the worker sends it after its last fetch
     // attempt, success or failure alike.
     loop {
-        let event = app.channels.lib_rx.recv().expect("the worker's events");
+        let event = app
+            .recv_lib_event_within_for_test(std::time::Duration::from_secs(5))
+            .expect("the worker's events");
         if matches!(
             &event,
             LibEvent::ModelContent(ModelContentEvent::HomeRecentlyAddedDrained { .. })

@@ -1,6 +1,5 @@
 use mbv_config::FeedSubscription;
 use mbv_queue::FeedKind;
-use std::sync::mpsc;
 
 /// Which field of the add/edit form currently has keyboard focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,18 +90,15 @@ pub enum FeedAddDrain {
 
 /// Shell-side state for the feeds management overlay (§6), opened from F2
 /// Settings. The component owns the interaction state (stage/cursor/form
-/// edits); this holds only the background add-feed channel, the in-flight
-/// add marker and the add-attempt id counter — the piece that cannot live in
-/// the component (task 5.3d).
+/// edits); this holds only the in-flight add marker, the piece that cannot
+/// live in the component (task 5.3d). The add results travel on the App
+/// inbox.
 #[derive(Debug)]
 pub struct FeedsManagePopup {
     /// The id of an in-flight add submission, or `None` when nothing is
     /// being fetched. Set on submit, cleared on cancel (Esc) or once its
     /// result is applied/discarded by `drain_feed_add_results`.
     pub pending_add: Option<u64>,
-    pub next_add_id: u64,
-    pub add_tx: mpsc::Sender<FeedAddResult>,
-    pub add_rx: mpsc::Receiver<FeedAddResult>,
 }
 
 impl Default for FeedsManagePopup {
@@ -114,12 +110,6 @@ impl Default for FeedsManagePopup {
 impl FeedsManagePopup {
     #[must_use]
     pub fn new() -> Self {
-        let (add_tx, add_rx) = mpsc::channel();
-        Self {
-            pending_add: None,
-            next_add_id: 0,
-            add_tx,
-            add_rx,
-        }
+        Self { pending_add: None }
     }
 }

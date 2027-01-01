@@ -34,7 +34,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_opds::books_feed::{ALL_BOOKS_HOPS, AllBooksStep};
@@ -49,7 +48,8 @@ use crate::app::state::opds_library::{BookCacheHandle, OpdsPublishGate, OpdsRead
 /// rides. Production builds it over [`spawn_opds_job`]; a test installs
 /// [`run_opds_job`] itself, so every intent answers at once with no thread and
 /// no wait.
-pub(in crate::app) type OpdsWorker = Box<dyn Fn(OpdsJob, mpsc::Sender<LibEvent>) + Send>;
+pub(in crate::app) type OpdsWorker =
+    Box<dyn Fn(OpdsJob, crate::app::inbox::FamilySender<LibEvent>) + Send>;
 
 /// One request a worker answers.
 #[derive(Debug, Clone)]
@@ -207,7 +207,7 @@ impl OpdsReply {
 /// failure would otherwise panic the core thread that asked, and a completion
 /// that never arrives would leave its mark set for good (change
 /// `add-opds-ebook-reader`, review fix for PR #1166, finding 5).
-pub(in crate::app) fn spawn_opds_job(job: OpdsJob, tx: mpsc::Sender<LibEvent>) {
+pub(in crate::app) fn spawn_opds_job(job: OpdsJob, tx: crate::app::inbox::FamilySender<LibEvent>) {
     let unanswered = tx.clone();
     let generation = job.generation;
     let request = job.request;

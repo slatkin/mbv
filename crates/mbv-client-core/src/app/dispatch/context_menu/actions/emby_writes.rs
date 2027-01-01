@@ -67,7 +67,7 @@ impl App {
                         Ok(content) => {
                             // Delivered to the stored `home_content` via the
                             // lib_tx/ lib_rx drain (task 5.3d).
-                            let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+                            let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
                                 ModelContentEvent::HomeContentRefreshed(Box::new(content)),
                             ));
                         }
@@ -271,7 +271,7 @@ impl App {
                     Ok(content) => {
                         // Delivered to the stored `home_content` via the
                         // lib_tx/ lib_rx drain (task 5.3d).
-                        let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+                        let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
                             ModelContentEvent::HomeContentRefreshed(Box::new(content)),
                         ));
                     }
@@ -314,7 +314,7 @@ impl App {
                     Ok(content) => {
                         // Delivered to the stored `home_content` via the
                         // lib_tx/ lib_rx drain (task 5.3d).
-                        let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+                        let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
                             ModelContentEvent::HomeContentRefreshed(Box::new(content)),
                         ));
                     }

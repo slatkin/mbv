@@ -6,7 +6,7 @@
 //! the window paints. The Emby answers are seeded on the App's Client-only
 //! fetch channel and no request leaves the process (design D13).
 
-use mbv_client_core::{ClientTickHost, LibraryFetchEvent, stub_app_with_queue_and_cmd_rx};
+use mbv_client_core::{LibraryFetchEvent, stub_app_with_queue_and_cmd_rx};
 use mbv_gui::bridge::frame::hero::{GuiHeroBodyFrame, GuiHeroFrame};
 use mbv_gui::bridge::frame::library::GuiLibrarySection;
 use mbv_gui::bridge::frame::list::GuiListFrame;

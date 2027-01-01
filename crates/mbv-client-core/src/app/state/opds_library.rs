@@ -318,6 +318,12 @@ impl OpdsKosyncUploads {
         self.due_at = Some(now + KOSYNC_UPLOAD_IDLE);
     }
 
+    /// The instant the pending body is due, while one waits. A passed instant
+    /// stays armed until the flush takes the body.
+    pub(in crate::app) fn next_due(&self) -> Option<Instant> {
+        self.due_at
+    }
+
     /// Take the pending body once its idle window has passed at `now`.
     pub(in crate::app) fn take_due(&mut self, now: Instant) -> Option<KosyncProgress> {
         if self.due_at.is_some_and(|due_at| now >= due_at) {

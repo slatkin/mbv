@@ -246,7 +246,6 @@ fn an_injected_feed_add_result_appends_the_subscription() {
         mbv_gui::gui_core::GuiSettingsSection::ServiceFeeds,
     );
 
-    test.tx.send(CoreInput::Wake).unwrap();
     assert!(test.core.step());
 
     let feeds = test.core.gui_settings_feeds_for_test().subscriptions;

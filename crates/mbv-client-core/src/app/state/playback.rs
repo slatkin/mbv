@@ -1,11 +1,10 @@
+use crate::app::inbox::LinkId;
 use crate::app::state::queue_owner::QueueOrigin;
-use mbv_ctrl::player::PlayerEvent;
 use mbv_emby_model::EmbyItem;
 use mbv_player::PlayerProxy;
 use mbv_queue::{NamedQueueId, QueueItem, QueueSlotId};
 use mbv_ui_model::playback::QueueLink;
 use std::collections::VecDeque;
-use std::sync::mpsc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::app) struct QueueLinkResolution {
@@ -202,7 +201,7 @@ impl HomeContent {
 #[derive(Debug)]
 pub(in crate::app) struct SuspendedLocalSession {
     pub player: PlayerProxy,
-    pub player_rx: mpsc::Receiver<PlayerEvent>,
+    pub player_link: LinkId,
 }
 
 #[derive(Debug)]

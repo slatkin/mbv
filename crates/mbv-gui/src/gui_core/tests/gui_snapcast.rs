@@ -1,75 +1,98 @@
 //! The Snapcast screen's core state (`add-snapcast-service` design D8): the
 //! frame it paints, this machine's mark, the screen exclusivity, and its setup
-//! action.
+//! action. The frames are built from a held Snapserver snapshot, as the core
+//! holds it, so the fixtures are the server's objects; the labels, controls,
+//! and metadata rules are `mbv_snapcast`'s and are tested there.
 
 use super::*;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::gui_core::gui_snapcast::neutral;
 use mbv_core::service_runtime::ServiceState;
+use mbv_snapcast::SnapServer;
+use serde_json::{Value, json};
 
 /// The machine id a case marks, standing in for `mbv_snapcast::host_id`.
 const THIS_MACHINE: &str = "mbv-crest";
 
-/// One Snapclient's projection entry.
-fn client(id: &str, name: &str, connected: bool) -> SnapClientView {
-    SnapClientView {
-        id: id.to_owned(),
-        group_id: "g1".to_owned(),
-        name: name.to_owned(),
-        connected,
-        volume_percent: Some(40),
-        muted: false,
-        latency_ms: Some(10),
-    }
+/// One Snapclient as the server reports it: its id, its configured name, its
+/// connected flag, and the volume and latency its row paints.
+fn snapclient(id: &str, name: &str, connected: bool) -> Value {
+    json!({
+        "id": id,
+        "connected": connected,
+        "config": {
+            "name": name,
+            "volume": { "percent": 40, "muted": false },
+            "latency": 10,
+        },
+    })
 }
 
-/// A group's projection entry with the clients a case names.
-fn group(id: &str, name: &str, clients: Vec<SnapClientView>) -> SnapGroupView {
-    SnapGroupView {
-        id: id.to_owned(),
-        name: name.to_owned(),
-        muted: false,
-        stream_id: Some("s1".to_owned()),
-        volume: Some(40),
-        clients,
-    }
+/// One group as the server reports it: its id, its configured name, the stream
+/// it listens to, and the Snapclients the case lists.
+fn snapgroup(id: &str, name: &str, clients: &[Value]) -> Value {
+    json!({
+        "id": id,
+        "name": name,
+        "muted": false,
+        "stream_id": "s1",
+        "clients": clients,
+    })
 }
 
-/// A stream's projection entry.
-fn stream() -> SnapStreamView {
-    SnapStreamView {
-        id: "s1".to_owned(),
-        status: Some("playing".to_owned()),
-        art_url: Some("http://art".to_owned()),
-        title: Some("Song".to_owned()),
-        artist: Some("Artist".to_owned()),
-        album: Some("Album".to_owned()),
-        controls: vec![StreamControlCommand::Play, StreamControlCommand::Next],
-    }
+/// One stream as the server reports it: a playing stream whose properties allow
+/// play and next, with the metadata the row paints.
+fn stream() -> Value {
+    json!({
+        "id": "s1",
+        "status": "playing",
+        "properties": {
+            "canControl": true,
+            "canPlay": true,
+            "canPause": false,
+            "canGoNext": true,
+            "canGoPrevious": false,
+            "metadata": {
+                "title": "Song",
+                "artist": "Artist",
+                "album": "Album",
+                "artUrl": "http://art",
+            },
+        },
+    })
 }
 
-/// The Ready projection: the Kitchen group with one connected and one
+/// The held Snapserver snapshot the case names.
+fn server(groups: &[Value], streams: &[Value]) -> SnapServer {
+    serde_json::from_value(json!({ "groups": groups, "streams": streams }))
+        .expect("a Snapserver fixture")
+}
+
+/// The Ready snapshot: the Kitchen group with one connected and one
 /// disconnected Snapclient, a second group whose only Snapclient is
 /// disconnected, and one stream.
-fn ready_view() -> SnapcastView {
-    SnapcastView {
-        state: ServiceState::Ready,
-        groups: vec![
-            group(
+fn ready_server() -> SnapServer {
+    server(
+        &[
+            snapgroup(
                 "g1",
                 "Kitchen",
-                vec![client("c1", "One", true), client("c-off", "Attic", false)],
+                &[
+                    snapclient("c1", "One", true),
+                    snapclient("c-off", "Attic", false),
+                ],
             ),
-            group("g2", "Bedroom", vec![client("c2", "Two", false)]),
+            snapgroup("g2", "Bedroom", &[snapclient("c2", "Two", false)]),
         ],
-        streams: vec![stream()],
-    }
+        &[stream()],
+    )
 }
 
-/// The frame the Ready projection and this machine's id paint.
+/// The frame the Ready snapshot and this machine's id paint.
 fn ready_frame() -> GuiSnapcastFrame {
     neutral::frame(
-        &ready_view(),
+        ServiceState::Ready,
+        Some(&ready_server()),
         Some("music.local".to_owned()),
         Some(1780),
         true,
@@ -106,13 +129,9 @@ fn the_ready_frame_lists_the_groups_and_the_streams() {
 /// Service state when it is not Ready").
 #[test]
 fn the_not_ready_frame_carries_the_state_and_the_host_only() {
-    let view = SnapcastView {
-        state: ServiceState::Unavailable,
-        groups: Vec::new(),
-        streams: Vec::new(),
-    };
     let frame = neutral::frame(
-        &view,
+        ServiceState::Unavailable,
+        None,
         Some("music.local".to_owned()),
         Some(1780),
         false,
@@ -129,14 +148,17 @@ fn the_not_ready_frame_carries_the_state_and_the_host_only() {
 /// The frame of a machine whose Snapclient the server lists as `connected`,
 /// with play-here `play_here`.
 fn this_machine_frame(play_here: bool, connected: bool) -> GuiSnapcastFrame {
-    let entry = client(THIS_MACHINE, "Crest", connected);
-    let view = SnapcastView {
-        state: ServiceState::Ready,
-        groups: vec![group("g1", "Kitchen", vec![entry])],
-        streams: Vec::new(),
-    };
+    let snapshot = server(
+        &[snapgroup(
+            "g1",
+            "Kitchen",
+            &[snapclient(THIS_MACHINE, "Crest", connected)],
+        )],
+        &[],
+    );
     neutral::frame(
-        &view,
+        ServiceState::Ready,
+        Some(&snapshot),
         Some("music.local".to_owned()),
         Some(1780),
         play_here,

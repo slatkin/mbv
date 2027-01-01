@@ -71,13 +71,8 @@ impl App {
             .iter()
             .any(|s| s.url == url)
         {
-            let Some(popup) = &mut self.feeds_manage else {
-                return None;
-            };
-            let id = popup.next_add_id;
-            popup.next_add_id += 1;
-            popup.pending_add = Some(id);
-            let _ = popup.add_tx.send(FeedAddResult {
+            let id = self.mark_feed_add_pending()?;
+            let _ = self.inbox.feed_add_sender().send(FeedAddResult {
                 id,
                 name,
                 title: String::new(),
@@ -89,13 +84,8 @@ impl App {
             });
             return Some(id);
         }
-        let Some(popup) = &mut self.feeds_manage else {
-            return None;
-        };
-        let id = popup.next_add_id;
-        popup.next_add_id += 1;
-        popup.pending_add = Some(id);
-        let tx = popup.add_tx.clone();
+        let id = self.mark_feed_add_pending()?;
+        let tx = self.inbox.feed_add_sender();
         std::thread::spawn(move || {
             let (resolved_url, title, result) = match mbv_feed::normalize_feed_url(&url)
                 .map_err(mbv_ui_model::UiModelError::operation_source)
@@ -124,6 +114,16 @@ impl App {
             });
         });
         self.flash("Fetching feed…".into(), ToastSeverity::Neutral);
+        Some(id)
+    }
+
+    /// Mark a new add submission pending on the open popup, taking the next id
+    /// from the App's counter. `None` when no popup is open.
+    fn mark_feed_add_pending(&mut self) -> Option<u64> {
+        let popup = self.feeds_manage.as_mut()?;
+        let id = self.feed_add_next_id;
+        self.feed_add_next_id += 1;
+        popup.pending_add = Some(id);
         Some(id)
     }
 
@@ -199,23 +199,35 @@ impl App {
         ));
     }
 
-    /// Drain the in-flight add-feed fetch result, if any (§6.2). A result
-    /// whose id no longer matches the current pending id -- the add was
-    /// cancelled (Esc) or superseded by a later submission -- is discarded
-    /// without touching config. Both Clients' tick hosts call it: the TUI's
-    /// half then updates its component's stage, and the GUI reads the saved
-    /// list from the config.
+    /// Drain every ready add-feed fetch result (§6.2). A result whose id no
+    /// longer matches the current pending id -- the add was cancelled (Esc) or
+    /// superseded by a later submission -- is discarded without touching
+    /// config. A result that lands while no popup is open is dropped as
+    /// `Idle`, as a closed popup's own channel used to drop it. Both Clients'
+    /// tick hosts call it: the TUI's half then updates its component's stage,
+    /// and the GUI reads the saved list from the config. It returns the last
+    /// outcome that is not `Idle`, so a result that changed state is not hidden
+    /// by a later result that did not.
     ///
     /// # Panics
     /// Panics if a `config` lock is poisoned: a previous holder panicked while
     /// holding it.
     pub fn drain_feed_add_results(&mut self) -> FeedAddDrain {
-        let Some(popup) = &self.feeds_manage else {
+        let mut drained = FeedAddDrain::Idle;
+        while let Some(result) = self.inbox.next_feed_add() {
+            let outcome = self.apply_feed_add_result(result);
+            if !matches!(outcome, FeedAddDrain::Idle) {
+                drained = outcome;
+            }
+        }
+        drained
+    }
+
+    /// Applies one add-feed fetch result; see [`App::drain_feed_add_results`].
+    fn apply_feed_add_result(&mut self, result: FeedAddResult) -> FeedAddDrain {
+        if self.feeds_manage.is_none() {
             return FeedAddDrain::Idle;
-        };
-        let Ok(result) = popup.add_rx.try_recv() else {
-            return FeedAddDrain::Idle;
-        };
+        }
         let current_pending = self.feeds_manage.as_ref().and_then(|p| p.pending_add);
         if current_pending != Some(result.id) {
             return FeedAddDrain::Discarded;

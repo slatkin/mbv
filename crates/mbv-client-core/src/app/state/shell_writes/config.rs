@@ -40,17 +40,16 @@ impl App {
         false
     }
 
-    /// Open the feed-manage popup's background add-feed channel, in-flight add
-    /// marker, and add-attempt counter (add-gui-settings-screen design D7).
-    /// Its mpsc receiver drops on close, discarding any in-flight result.
+    /// Open the feed-manage popup's in-flight add marker (add-gui-settings-screen
+    /// design D7). Its add results travel on the App inbox.
     pub fn open_feeds_manage_channel(&mut self) {
         if self.feeds_manage.is_none() {
             self.feeds_manage = Some(FeedsManagePopup::new());
         }
     }
 
-    /// Drop the feed-manage popup's background channel and its markers: the
-    /// surface closed, so a fetch still in flight is discarded.
+    /// Drop the feed-manage popup and its marker: the surface closed, so a
+    /// fetch still in flight is discarded when its result drains.
     pub fn close_feeds_manage_channel(&mut self) {
         self.feeds_manage = None;
     }

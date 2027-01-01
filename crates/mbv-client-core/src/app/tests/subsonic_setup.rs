@@ -416,14 +416,6 @@ fn filled_level() -> crate::app::state::app_struct::LevelFillState {
     crate::app::state::app_struct::LevelFillState::Filled { orphan_risk: false }
 }
 
-/// A receiver its worker never answers: an attempt stays armed and the test
-/// reads only the values the action handed over.
-fn silent<T>() -> std::sync::mpsc::Receiver<T> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    drop(tx);
-    rx
-}
-
 /// Contract (change `unify-service-setup-lifecycle` row 2.1, design D3): Save
 /// and Test hand their worker the password exactly as typed, so a password
 /// that ends in a space reaches the server with the space from either action.
@@ -435,15 +427,13 @@ fn a_password_that_ends_in_a_space_is_sent_the_same_by_save_and_test() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
     let (saved_tx, saved_rx) = std::sync::mpsc::channel();
-    app.subsonic_setup_validation = Box::new(move |request: SubsonicSetupRequest| {
+    app.subsonic_setup_validation = Box::new(move |request: SubsonicSetupRequest, _guard| {
         let _ = saved_tx.send(request.password);
-        silent()
     });
     let (tested_tx, tested_rx) = std::sync::mpsc::channel();
     app.subsonic_setup_test = Box::new(
-        move |_server_url: String, _username: String, password: String| {
+        move |_server_url: String, _username: String, password: String, _guard| {
             let _ = tested_tx.send(password);
-            silent()
         },
     );
     let fields = save_fields("https://music.example.test", "ada", "secret ");

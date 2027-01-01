@@ -5,8 +5,8 @@
 //! press no control claimed arrives as the window's outside press.
 
 use mbv_client_core::{
-    ClientTickHost, stub_app_with_cast_target, stub_app_with_prefix_and_toast,
-    stub_app_with_track_choices, transport_client_capabilities,
+    stub_app_with_cast_target, stub_app_with_prefix_and_toast, stub_app_with_track_choices,
+    transport_client_capabilities,
 };
 use mbv_config::TestStateDirGuard;
 use mbv_gui::bridge::frame::chrome::GuiStatusBar;

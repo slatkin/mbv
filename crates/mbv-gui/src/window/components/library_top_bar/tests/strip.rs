@@ -4,6 +4,7 @@
 //! as the app does.
 
 use super::*;
+use crate::core_thread::CoreInput;
 
 /// The eight destination names the strip tests use, in library order.
 const STRIP_NAMES: [&str; 8] = [
@@ -57,7 +58,7 @@ fn built_strip(
     tabs: Vec<GuiLibraryTabFrame>,
     current_tab: Option<usize>,
     width: u32,
-) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
+) -> (DioxusDocument, TestInputReceiver) {
     built_bar(tabs, current_tab, width, &Chrome::plain())
 }
 
@@ -68,8 +69,8 @@ fn built_bar(
     current_tab: Option<usize>,
     width: u32,
     chrome: &Chrome,
-) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
-    let (sender, receiver) = mpsc::channel::<CoreInput>();
+) -> (DioxusDocument, TestInputReceiver) {
+    let (sender, receiver) = test_input_channel();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             styled_header_app,

@@ -6,6 +6,7 @@
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::state::service_setup::{CompletionGuard, ServiceSetupEvent};
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
 use mbv_queue::ServiceKind;
@@ -92,8 +93,14 @@ impl App {
                     config.emby_setup.is_some(),
                     mbv_config::load_service_secret(ServiceKind::Emby).is_some(),
                 ) {
-                    self.setup.emby_startup_rx = Some(
-                        crate::app::dispatch::session::service_startup::start(config, generation),
+                    let (in_flight, guard) = CompletionGuard::issue(
+                        self.inbox.sender(),
+                        generation,
+                        ServiceSetupEvent::EmbyStartup,
+                    );
+                    self.setup.emby_startup_rx = Some(in_flight);
+                    crate::app::dispatch::session::service_startup::start(
+                        config, generation, guard,
                     );
                 }
             }
@@ -102,10 +109,14 @@ impl App {
                     config.audiobookshelf_setup.is_some(),
                     mbv_config::load_service_secret(ServiceKind::Audiobookshelf).is_some(),
                 ) {
-                    self.setup.audiobookshelf_startup_rx = Some(
-                        crate::app::dispatch::session::service_startup::start_audiobookshelf(
-                            config, generation,
-                        ),
+                    let (in_flight, guard) = CompletionGuard::issue(
+                        self.inbox.sender(),
+                        generation,
+                        ServiceSetupEvent::AudiobookshelfStartup,
+                    );
+                    self.setup.audiobookshelf_startup_rx = Some(in_flight);
+                    crate::app::dispatch::session::service_startup::start_audiobookshelf(
+                        config, generation, guard,
                     );
                 }
             }
@@ -140,10 +151,14 @@ impl App {
                     config.subsonic_setup.is_some(),
                     mbv_config::load_service_secret(ServiceKind::Subsonic).is_some(),
                 ) {
-                    self.setup.subsonic_startup_rx = Some(
-                        crate::app::dispatch::session::service_startup::start_subsonic_startup(
-                            config, generation,
-                        ),
+                    let (in_flight, guard) = CompletionGuard::issue(
+                        self.inbox.sender(),
+                        generation,
+                        ServiceSetupEvent::SubsonicStartup,
+                    );
+                    self.setup.subsonic_startup_rx = Some(in_flight);
+                    crate::app::dispatch::session::service_startup::start_subsonic_startup(
+                        config, generation, guard,
                     );
                 }
             }
@@ -152,10 +167,14 @@ impl App {
                     config.opds_setup.is_some(),
                     mbv_config::load_opds_secret().is_some(),
                 ) {
-                    self.setup.opds_startup_rx = Some(
-                        crate::app::dispatch::session::service_startup::start_opds_startup(
-                            config, generation,
-                        ),
+                    let (in_flight, guard) = CompletionGuard::issue(
+                        self.inbox.sender(),
+                        generation,
+                        ServiceSetupEvent::OpdsStartup,
+                    );
+                    self.setup.opds_startup_rx = Some(in_flight);
+                    crate::app::dispatch::session::service_startup::start_opds_startup(
+                        config, generation, guard,
                     );
                 }
             }
@@ -175,7 +194,7 @@ impl App {
             Service::Emby => {
                 // The client and its websocket are the connection: dropping
                 // both closes it.
-                self.ws_send_tx = None;
+                self.shutdown_emby_socket();
                 self.emby_runtime.remove_setup();
                 self.emby_runtime.state = ServiceState::Disabled;
             }
@@ -217,13 +236,11 @@ impl App {
         }
     }
 
-    /// Drop the Feeds Service's fetches: a fresh channel pair strands the
-    /// results of fetches already running, and the counters go back to idle so
-    /// the tab stops reporting a refresh.
+    /// Drop the Feeds Service's fetches: a new generation strands the results
+    /// of fetches already running (the drain ignores their tag), and the
+    /// counters go back to idle so the tab stops reporting a refresh.
     fn stop_feed_fetches(&mut self) {
-        let (refresh_tx, refresh_rx) = std::sync::mpsc::channel();
-        self.feed_tab.refresh_tx = refresh_tx;
-        self.feed_tab.refresh_rx = Some(refresh_rx);
+        self.feed_tab.fetch_generation += 1;
         self.feed_tab.loading = false;
         self.feed_tab.pending_results = 0;
     }

@@ -292,6 +292,53 @@ fn status_only_preserves_current_idx_and_queue_len() {
     assert_eq!(s.queue_len, 7);
 }
 
+/// Applies one `StatusOnly` over `stored` and returns what the sink received.
+fn status_only_emissions(
+    stored: mbv_ctrl::player::PlayerStatus,
+    incoming: mbv_ctrl::player::PlayerStatus,
+) -> Vec<crate::RemoteEvent> {
+    let status = Arc::new(Mutex::new(stored));
+    let unified_queue = Arc::new(Mutex::new(None));
+    let emitted = Arc::new(Mutex::new(Vec::new()));
+    let sink_emitted = Arc::clone(&emitted);
+    let sink = crate::connect::events::EventSink::new(move |event| {
+        sink_emitted.lock().unwrap().push(event);
+        true
+    });
+
+    apply_ctrl_event(
+        CtrlEvent::StatusOnly(incoming),
+        &status,
+        &unified_queue,
+        &sink,
+        &Arc::new(Mutex::new(std::collections::HashMap::new())),
+        true,
+    );
+
+    std::mem::take(&mut *emitted.lock().unwrap())
+}
+
+#[test]
+fn changed_status_only_emits_status_updated() {
+    let mut changed = status_with_idx(5);
+    changed.paused = true;
+
+    let emitted = status_only_emissions(status_with_idx(3), changed);
+
+    assert!(matches!(
+        emitted.as_slice(),
+        [crate::RemoteEvent::StatusUpdated]
+    ));
+}
+
+#[test]
+fn status_only_equal_after_restore_emits_nothing() {
+    let emitted =
+        status_only_emissions(status_with_idx_and_len(3, 7), status_with_idx_and_len(5, 2));
+
+    assert!(emitted.is_empty());
+}
+
 #[test]
 fn track_changed_leaves_status_mirror_for_app_to_rederive() {
     // `TrackChanged` now carries a `QueueSlotId`; the RemotePlayer read loop

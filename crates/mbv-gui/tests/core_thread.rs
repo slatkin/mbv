@@ -12,7 +12,6 @@
 //! resolve under `tests/core_thread/` (one binary per crate; no `mod.rs`).
 
 use std::sync::mpsc::{self, TryRecvError};
-use std::time::Duration;
 
 use mbv_client_core::{
     App, WindowFocusRequest, WindowVideoCoreRequest, load_config,
@@ -32,8 +31,8 @@ use mbv_gui::bridge::keys::KeyTarget;
 use mbv_gui::bridge::layout::{LayoutReport, LayoutSize, ListId, ListRows, RegionTarget};
 use mbv_gui::bridge::sections::{GuiSection, GuiSectionBatch};
 use mbv_gui::core_thread::{
-    CoreInput, CoreThread, FocusWindowSink, PinnedWindowRequest, PinnedWindowSink, QuitSink,
-    SectionSink, StopVideoRouteSink, WindowVideoSink,
+    CoreInput, CoreInputSender, CoreThread, FocusWindowSink, PinnedWindowRequest, PinnedWindowSink,
+    QuitSink, SectionSink, StopVideoRouteSink, WindowVideoSink, core_input_channel,
 };
 use mbv_gui::gui_core::{GuiCore, GuiPinCommand};
 use mbv_net::mock_http::MockHttp;
@@ -226,8 +225,9 @@ impl Held {
 }
 
 /// A core thread over a stub queue of `slots`: the sender for its channel,
-/// the capture end of its section sink, and the App's waker. The wait cadence
-/// is zeroed, so a step with nothing queued is non-blocking.
+/// the capture end of its section sink, and the input sender the window pushes
+/// through. Its steps never wait, so a step with nothing queued is
+/// non-blocking.
 pub(crate) struct TestCore {
     /// The scratch state directory the construction read: the core thread
     /// reads the GUI launch state at construction, so a test without its own
@@ -236,8 +236,7 @@ pub(crate) struct TestCore {
     /// `None` when the test pinned its own guard before building the core.
     _state_dir: Option<TestStateDirGuard>,
     pub(crate) core: CoreThread,
-    pub(crate) tx: mpsc::Sender<CoreInput>,
-    waker: mbv_client_core::ClientWaker,
+    pub(crate) tx: CoreInputSender,
     batches: mpsc::Receiver<GuiSectionBatch>,
     held: Held,
     quits: mpsc::Receiver<()>,
@@ -309,8 +308,7 @@ pub(crate) fn sent_pause(cmd_rx: &mpsc::Receiver<mbv_ctrl::CtrlCmd>) -> bool {
 /// A core thread over a caller-built `App`, for the stubs the queue stub
 /// does not cover.
 pub(crate) fn test_core_with(app: App) -> TestCore {
-    let waker = app.client_waker();
-    let (tx, rx) = mpsc::channel();
+    let (tx, queue) = core_input_channel(app.client_input_sender());
     let (batch_tx, batch_rx) = mpsc::channel();
     let sink: SectionSink = Box::new(move |batch| {
         let _ = batch_tx.send(batch);
@@ -337,7 +335,7 @@ pub(crate) fn test_core_with(app: App) -> TestCore {
     let stop_video_route: StopVideoRouteSink = Box::new(|| {});
     let mut core = CoreThread::new(
         GuiCore::new(app),
-        rx,
+        queue,
         sink,
         quit,
         pin_toggle,
@@ -345,16 +343,14 @@ pub(crate) fn test_core_with(app: App) -> TestCore {
         focus_window,
         stop_video_route,
     );
-    core.set_idle_cadence_for_test(Duration::ZERO);
+    core.set_nonblocking_wait_for_test(true);
     // Every core-thread test audits its section marks (design D3): a clean
     // gated section must match its fresh build, so a missed mark fails here.
     core.set_section_audit_for_test(true);
-    core.install_waker(tx.clone());
     TestCore {
         _state_dir: state_dir_ownership,
         core,
         tx,
-        waker,
         batches: batch_rx,
         held: Held::default(),
         quits: quit_rx,
@@ -374,8 +370,9 @@ fn the_first_batch_carries_the_queue_rows() {
     assert_eq!(test.held().queue().rows.len(), 2);
 }
 
-/// An idle tick with nothing changed sends no batch (design D2): the timeout
-/// tick builds the compared sections and finds each equal to its last value.
+/// An idle step with nothing changed sends no batch (design D2): with no event,
+/// no input, and no due deadline, the step skips the collect, so no section is
+/// built or sent.
 #[test]
 fn an_idle_tick_with_nothing_changed_sends_no_batch() {
     let mut test = test_core(2);
@@ -400,6 +397,26 @@ fn a_layout_report_that_moves_nothing_sends_nothing() {
     assert_no_batch(&test.batches);
 }
 
+/// A restart step sends no batch, and the step after it sends the sections with
+/// no new event (design D5 step 4, `event-driven-core-mailbox`): the restart
+/// leaves the collect to the next step, so the snapshot it landed reaches the
+/// window at once. The remote disconnect of a local daemon is the event that
+/// restarts the step.
+#[test]
+fn a_restart_step_sends_no_batch_and_the_next_step_sends_the_sections() {
+    let (app, events) = stub_app_with_local_daemon_events(2);
+    events
+        .send(mbv_ctrl::player::PlayerEvent::RemoteDisconnected(
+            "the daemon went away".to_string(),
+        ))
+        .unwrap();
+    let mut test = test_core_with(app);
+    assert!(test.core.step());
+    assert_no_batch(&test.batches);
+    assert!(test.core.step());
+    assert!(test.next_batch().queue.is_some());
+}
+
 /// The theme section rides the first batch and is not sent again while the
 /// palette is unchanged (design D2's gated theme).
 #[test]
@@ -408,7 +425,6 @@ fn the_theme_section_is_sent_once() {
     assert!(test.core.step());
     assert!(test.next_batch().theme.is_some());
 
-    test.waker.wake();
     assert!(test.core.step());
     assert_no_batch(&test.batches);
 }
@@ -454,7 +470,7 @@ fn a_routed_quit_key_fires_the_quit_edge_and_ends_the_run() {
 /// The window's close ends the run (design D9): the close the window event
 /// delivers is an input the core answers as a quit, so the worker stops and
 /// the App's drop releases the Client — no sender drop can carry it, because
-/// the App's waker keeps the channel connected for the thread's whole life.
+/// the App's mailbox keeps the queue's wake connected for the thread's whole life.
 #[test]
 fn a_window_close_ends_the_run() {
     let mut test = test_core(2);
@@ -543,7 +559,6 @@ fn a_cached_artwork_rides_the_playback_section() {
         }
         artwork => panic!("the window holds the cached artwork: {artwork:?}"),
     }
-    test.waker.wake();
     assert!(test.core.step());
     assert_no_batch(&test.batches);
 }

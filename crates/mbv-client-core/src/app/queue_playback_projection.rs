@@ -285,6 +285,7 @@ impl App {
 
     /// The plain now-playing title for `state`: the active queue item's title,
     /// or the Emby Session's title for slotless output. `None` while idle.
+    #[must_use]
     pub fn now_playing_title_text(&self, state: PlaybackState) -> Option<String> {
         self.now_playing_title_parts(state)
             .map(|parts| parts.title.text)
@@ -298,6 +299,7 @@ impl App {
     /// # Panics
     ///
     /// Panics when the playback-status lock is unavailable.
+    #[must_use]
     pub fn track_chips(&self) -> Option<TrackChips> {
         let status = self.shown_playback_status();
         if !status.active {
@@ -350,6 +352,7 @@ impl App {
     /// whether it is the Owner's attached output: a Cast receiver by its
     /// receiver id, an Emby Session by the output's device id. The local output
     /// is attached while no remote session or remote output holds the playback.
+    #[must_use]
     pub fn playback_target_choices(&self) -> Vec<PlaybackTargetChoice> {
         let attached = self.playback_output.as_ref();
         let local = PlaybackTargetChoice {
@@ -399,6 +402,7 @@ impl App {
     /// Which transport controls are actionable for `state`: Stop while a
     /// transport is active, and Previous and Next from the owner's queue
     /// position.
+    #[must_use]
     pub fn transport_availability(&self, state: PlaybackState) -> TransportAvailability {
         let (previous, next) = self.transport_prev_next_available();
         TransportAvailability {

@@ -129,7 +129,7 @@ impl App {
         let library = library.clone();
         let origin = filesystem::this_machine().to_owned();
         let start_track = start_track.map(ToOwned::to_owned);
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let block = filesystem::folder_queue_block(
                 &reads,
@@ -211,7 +211,7 @@ impl App {
         let origin = filesystem::this_machine().to_owned();
         let albums = albums.to_vec();
         let start_track = start_track.map(ToOwned::to_owned);
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let block = filesystem::queue_block(
                 &reads,

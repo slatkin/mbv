@@ -4,7 +4,7 @@
 //! `GuiCore`, the GUI modules, and the GUI routing entry live here, outside
 //! `mbv-client-core`, so the boundary rehearsal takes their module shape now
 //! (`2-split-tui-gui-clients` design D4c). The GUI's `CoreThread` holds one
-//! `GuiCore` and keeps its `ClientTickHost` implementation; no `App` field
+//! `GuiCore` and the GUI drains that the step runs on it; no `App` field
 //! becomes `pub` for it (this change's D4), so the owned `App` stays behind
 //! this field, visible only inside this module. The GUI state
 //! (`GuiClientState`) sits beside it, so a GUI `impl GuiCore` block reads the
@@ -88,6 +88,7 @@ pub use self::gui_snapcast::GuiSnapcastCommand;
 pub use self::input::GuiSurfaceLeaf;
 
 use mbv_client_core::App;
+use mbv_client_core::EventReport;
 use mbv_client_core::dispatch::notify::ToastSeverity;
 
 /// The GUI Client's core state: the `App` it owns and its own Client state.
@@ -116,7 +117,7 @@ impl GuiCore {
         }
     }
 
-    /// The shared `App` the GUI Client owns: the tick host's drains, the
+    /// The shared `App` the GUI Client owns: the drains the step runs, the
     /// router, and the projections read and mutate it.
     #[must_use]
     pub fn app(&self) -> &App {
@@ -145,22 +146,20 @@ impl GuiCore {
         &mut self.gui
     }
 
-    /// Take one pending library event and apply it through the GUI Client's
-    /// own stores (`decouple-client-core` design D4a (c), row 8.1): the
-    /// event's App-owned half runs in the core, and the store work it
-    /// collects applies to this Client's `GuiClientState` before the next
-    /// event. The GUI's tick host calls this once per event.
-    pub fn drain_lib_event(&mut self) -> bool {
-        mbv_client_core::drain_lib_event_through(&mut self.app, &mut self.gui)
+    /// Run the App's worker phase over this Client's own stores
+    /// (`event-driven-core-mailbox` design D5, step 5): each landed library
+    /// event applies its store effects to this Client's `GuiClientState` before
+    /// the next event, and the origins that landed go into `report`.
+    pub fn run_worker_phase(&mut self, report: &mut EventReport) {
+        self.app.run_worker_phase(&mut self.gui, report);
     }
 
     /// Take one Client-only fetch result and install it in this Client's own
-    /// stores (design D5, D8): the GUI's tick host calls this once per queued
-    /// result, looping, after the library drain, for the waker to have woken
-    /// it for. A failed refresh kept the store's loaded value, so this drain
-    /// reports it as the error toast the refresh path promises. The channel
-    /// lives on the owned `App`, so a result a worker must send outlives any
-    /// one `GuiCore`.
+    /// stores (design D5, D8). The core thread calls this until none is left,
+    /// after the worker phase. A failed refresh kept the store's loaded value, so
+    /// this drain reports it as the error toast the refresh path promises. The
+    /// channel lives on the owned `App`, so a result a worker must send outlives
+    /// any one `GuiCore`.
     pub fn drain_client_event(&mut self) -> bool {
         let Some(event) = self.app.take_one_library_fetch_event() else {
             return false;
@@ -176,14 +175,14 @@ impl GuiCore {
     /// its `App` (`decouple-client-core` row 8.1), and publish this core's
     /// back for that test's reads.
     ///
-    /// The tick host makes both calls at one step's edges: `take` at the
+    /// The step makes both calls at its edges: `take` at the
     /// start, so the step reads the state a test seeded between steps, and
     /// [`Self::publish_seeded_gui_state_for_test`] at the end, so the test's
     /// own `*_for_test` reads see what the step left. Only a dependent
     /// Client's `test` build keeps the sidecar: this crate's own tests hold
     /// their state in `test_support`, and a build without the `test`
     /// feature holds none, so there the pair is empty and the calls compile
-    /// out. The tick host's step makes them in every build.
+    /// out. The step makes them in every build.
     pub fn take_seeded_gui_state_for_test(&mut self) {
         #[cfg(all(not(test), feature = "test"))]
         {

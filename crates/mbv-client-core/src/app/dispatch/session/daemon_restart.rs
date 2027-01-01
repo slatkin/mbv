@@ -1,4 +1,5 @@
 use crate::app::App;
+use crate::app::inbox::LinkId;
 use crate::app::state::bootstrap::{bootstrap_legacy_queue, bootstrap_unified_queue};
 use mbv_player::PlayerProxy;
 use mbv_remote_player::{DaemonEndpoint, RemotePlayer};
@@ -54,9 +55,11 @@ impl App {
             }
         }
 
-        let (remote, remote_rx) = RemotePlayer::connect_endpoint(
+        let link = LinkId::fresh();
+        let remote = RemotePlayer::connect_endpoint_with_sink(
             &DaemonEndpoint::Local,
             &crate::app::owner_link::hello_claims(self.client_capabilities, &DaemonEndpoint::Local),
+            self.inbox.owner_sink(link),
         )
         .map_err(|error| {
             std::io::Error::other(format!("failed to attach to local daemon: {error}"))
@@ -77,7 +80,7 @@ impl App {
         self.playback_output = None;
         let always_play_next = self.config.lock().unwrap().always_play_next;
         self.player = PlayerProxy::from_remote(remote, always_play_next);
-        self.player_rx = self.waking_player_rx(remote_rx);
+        self.player_link = link;
         self.suspended_local = None;
 
         self.local_view = bootstrap.local_view;

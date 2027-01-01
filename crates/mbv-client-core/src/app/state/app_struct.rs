@@ -1,5 +1,6 @@
 use super::panel_targets::PanelTarget;
 use crate::app::QueueDeferrals;
+use crate::app::inbox::LinkId;
 use crate::app::state::client_capabilities::ClientCapabilities;
 use crate::app::state::events::{PendingSeriesHandoff, PendingSeriesLanding};
 use crate::app::state::focus_window::WindowFocusRequest;
@@ -14,7 +15,6 @@ use crate::app::state::service_runtime::{
 };
 use crate::app::state::window_video::WindowVideoState;
 use indexmap::IndexMap;
-use mbv_ctrl::player::PlayerEvent;
 use mbv_emby_model::EmbyItem;
 use mbv_player::PlayerProxy;
 use mbv_queue::QueueSlotId;
@@ -26,7 +26,7 @@ use mbv_ui_model::playback::QueueLink;
 use mbv_ui_model::settings::{PanelFocus, PanelMode, SettingsDestination};
 use mbv_ui_model::tab_selection::TabSelection;
 use mbv_visualizer::{PipeWireWorker, StereoSampleWindow};
-use mbv_ws::WsEvent;
+
 use std::sync::mpsc;
 use std::time::Instant;
 
@@ -104,18 +104,6 @@ pub struct App {
     /// use, so a Client that opens no book touches no file.
     pub(in crate::app) opds_library: crate::app::state::opds_library::OpdsLibraryState,
     pub(in crate::app) player: PlayerProxy,
-    /// The shared wake handle (design D7 of `extract-client-core`): the
-    /// Owner-snapshot link relays clone it and call `wake` after each
-    /// forwarded event. `ClientCore` shares this handle, so a Client's
-    /// installed waker reaches every relay — including one the initial
-    /// attach already spawned.
-    pub(in crate::app) client_waker: crate::app::ClientWaker,
-    /// The channel the GUI Library's Client-only fetch workers send on (design
-    /// D5 of `decouple-client-core`): the workers clone the sender, and the
-    /// GUI Client's core takes the receiver once it exists. The TUI Client
-    /// never starts one of these fetches, so it never receives an event.
-    pub(in crate::app) library_fetch_events:
-        crate::app::state::library_fetch_events::LibraryFetchEvents,
     /// The Owner program this Client starts (design D9 of
     /// `extract-client-core`). `None` starts
     /// [`crate::app::owner_link::owner_program`]: the `mbv-owner` program
@@ -124,19 +112,17 @@ pub struct App {
     /// program it resolved, so an Owner restart never starts the GUI program
     /// as the Owner.
     pub(in crate::app) owner_exe: Option<std::path::PathBuf>,
-    pub(in crate::app) player_rx: mpsc::Receiver<PlayerEvent>,
-    /// Player events the answer pump set aside while waiting for a queue-op
-    /// answer. `drain_player_events` takes these before
-    /// `player_rx`, so deferred disconnects, restarts, and projections keep
-    /// running at the tick level, in order.
-    pub(in crate::app) deferred_player_events: std::collections::VecDeque<PlayerEvent>,
-    /// Player events deferred from the suspended home link during a Local
-    /// queue-op answer pump; only the home-link drain may interpret them.
-    pub(in crate::app) deferred_home_events: std::collections::VecDeque<PlayerEvent>,
-    pub(in crate::app) ws_rx: mpsc::Receiver<WsEvent>,
-    pub(in crate::app) transport_rx: mpsc::Receiver<mbv_ctrl::TransportCommand>,
-    pub(in crate::app) audiobookshelf_socket_rx:
-        mpsc::Receiver<mbv_audiobookshelf::socket::SocketEvent>,
+    /// The active Owner link. Its events are read from `inbox` while it is live.
+    pub(in crate::app) player_link: LinkId,
+    /// The transfer probe links that are open now. A probe's events are live
+    /// until the probe closes, and never reach the active or home link.
+    pub(in crate::app) transfer_probe_links: Vec<LinkId>,
+    /// The tag of the current Emby websocket. It moves on each replacement,
+    /// so a replaced socket's buffered events are ignored.
+    pub(in crate::app) ws_tag: u64,
+    /// The tag of the current Audiobookshelf socket. It moves on each stop
+    /// and start, so a stopped socket's buffered events are ignored.
+    pub(in crate::app) audiobookshelf_socket_tag: u64,
     pub(in crate::app) audiobookshelf_socket_tx: Option<mpsc::Sender<()>>,
     pub(in crate::app) audiobookshelf_socket_generation:
         Option<mbv_core::service_runtime::SetupGeneration>,
@@ -387,8 +373,12 @@ pub struct App {
     /// (add-gui-settings-screen design D7): the piece of the Feeds-manage
     /// overlay that cannot live in the interaction component, so both
     /// Clients share it. `Some` only while a feed-manage surface is open;
-    /// the mpsc receiver drops on close, discarding any in-flight result.
+    /// the popup's in-flight add is discarded on close, as its result no
+    /// longer matches a pending id.
     pub(in crate::app) feeds_manage: Option<mbv_ui_model::feeds_manage::FeedsManagePopup>,
+    /// The id the next feed add takes. App-owned so an id never repeats across
+    /// popups: a late result from a closed popup cannot match a later add.
+    pub(in crate::app) feed_add_next_id: u64,
     /// Live mouse-capture flip requested by the Settings toggle arm (ADR
     /// 0024): the run loop consumes it and applies `set_mouse_capture` on
     /// the session stdout once per tick.
@@ -396,7 +386,7 @@ pub struct App {
     pub(in crate::app) confirm_logout: bool,
     pub(in crate::app) system_notifications: bool,
     pub(in crate::app) notif_failed: bool,
-    pub(in crate::app) channels: crate::app::state::runtime_channels::RuntimeChannels,
+    pub(in crate::app) inbox: crate::app::inbox::AppInbox,
     /// Whether the global Search sidebar overlay is open. The
     /// `SearchSidebarComponent` owns the sidebar state (query, cursor, scroll,
     /// results, debounce); this flag tells the legacy render/input path the
@@ -427,8 +417,12 @@ pub struct App {
     pub(in crate::app) use_nerd_fonts: bool,
     pub(in crate::app) indicator_style: mbv_ui_model::indicators::IndicatorStyle,
     pub(in crate::app) ws_send_tx: Option<mbv_ws::WsSender>,
-    pub(in crate::app) last_keepalive: Instant,
     pub(in crate::app) last_capabilities: Instant,
+    /// Whether a due-deadline pass already handed out the current navigation-idle
+    /// opening. `stamp_navigation` clears it.
+    pub(in crate::app) navigation_idle_reported: bool,
+    /// When a due-deadline pass last checked the interrupted art retries.
+    pub(in crate::app) last_art_retry_checked: Instant,
     /// The current Player owner's active playback output, mirrored from the
     /// last `CtrlEvent::PlaybackOutput`. It is
     /// per-owner-connection state like `ctrl_compatibility`: `None` until the
@@ -768,4 +762,9 @@ pub struct App {
     /// discovery began without waiting on a real browse.
     #[cfg(any(test, feature = "test"))]
     pub(in crate::app) cast_discovery_starts: usize,
+    /// How many Sessions loads this `App` started. Only the Clients' tests read
+    /// it: a step's worker phase can drain a fast load's failure in the same
+    /// step that started it, so a test reads the count, not the in-flight flag.
+    #[cfg(any(test, feature = "test"))]
+    pub(in crate::app) sessions_load_starts: usize,
 }

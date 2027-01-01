@@ -176,9 +176,7 @@ fn push_top_level_tv(lib: &mut LibraryTab, item_count: usize) {
 fn await_restore_completion(app: &mut App) {
     loop {
         let event = app
-            .channels
-            .lib_rx
-            .recv()
+            .recv_lib_event_within_for_test(std::time::Duration::from_secs(5))
             .expect("the restore must complete");
         if matches!(
             event,
@@ -195,7 +193,9 @@ fn await_restore_completion(app: &mut App) {
 /// the caller leaves it unhandled.
 fn handle_restore_failure(app: &mut App) {
     loop {
-        let event = app.channels.lib_rx.recv().expect("the restore must report");
+        let event = app
+            .recv_lib_event_within_for_test(std::time::Duration::from_secs(5))
+            .expect("the restore must report");
         if matches!(event, LibEvent::Error(_)) {
             return;
         }
@@ -489,8 +489,9 @@ fn failed_upcoming_fetch_retries_on_the_next_tab_load() {
         Some(&TvUpcomingFetchState::InFlight),
         "the tab-load retry must arm a new fetch"
     );
-    let LibEvent::ModelContent(event) =
-        app.channels.lib_rx.recv().expect("the retry must complete")
+    let LibEvent::ModelContent(event) = app
+        .recv_lib_event_within_for_test(std::time::Duration::from_secs(5))
+        .expect("the retry must complete")
     else {
         panic!("the retry must complete as a model-content event");
     };
@@ -598,7 +599,8 @@ fn a_failed_genuine_restore_retries_on_the_next_tab_load() {
         "the tab-load retry must arm the eager fetch"
     );
     let LibEvent::ModelContent(ModelContentEvent::TvUpcomingSnapshotFetched { library_id, items }) =
-        app.channels.lib_rx.recv().expect("the retry must complete")
+        app.recv_lib_event_within_for_test(std::time::Duration::from_secs(5))
+            .expect("the retry must complete")
     else {
         panic!("the retry must complete as a snapshot event");
     };

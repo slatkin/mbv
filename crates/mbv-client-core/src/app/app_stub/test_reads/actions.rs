@@ -5,6 +5,7 @@
 //! method becomes `pub` only for a test.
 
 use crate::app::App;
+use crate::app::inbox::LinkId;
 
 impl App {
     /// Route the local queue to `library_name`'s device, as the Library
@@ -13,7 +14,7 @@ impl App {
         &mut self,
         library_name: &str,
         remote: mbv_remote_player::RemotePlayer,
-        remote_rx: std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
+        remote_rx: LinkId,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         self.switch_to_library_route(library_name, remote, remote_rx, endpoint);

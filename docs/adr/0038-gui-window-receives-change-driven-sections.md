@@ -82,3 +82,14 @@ listed the per-frame costs.
 - [`gui-client`](../../openspec/specs/gui-client/spec.md) owns the window's update contract.
   [gui-client.md](../architecture/gui-client.md) describes the sections, the marks, and the
   scheme.
+
+## Amendments
+
+- 2027-01-01: The core thread keeps no timer of its own, so a step's wait is
+  not a cadence. A step waits until an event arrives, an input is queued, or
+  the App's next armed deadline passes (`App::next_deadline`), and one step
+  sends one batch over the window channel (`WindowEvent::Batch`). The rule
+  stands: a step that changed no section sends nothing. The marks come from the
+  origins a step recorded (`marks_for_origin`), the inputs that ran, the
+  deadlines that fired, and the playhead comparison; there is no drain hook and
+  no tick timer.

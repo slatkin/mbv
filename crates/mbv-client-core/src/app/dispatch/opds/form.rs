@@ -9,7 +9,7 @@
 
 use crate::app::App;
 use crate::app::dispatch::session::service_startup::OpdsSetupRequest;
-use crate::app::state::service_setup::SetupService;
+use crate::app::state::service_setup::{ServiceSetupEvent, SetupService};
 use crate::forms::{self, FormRefusal};
 
 /// The values an OPDS Save or Test sends, once the required check passed.
@@ -70,12 +70,19 @@ impl App {
         else {
             return;
         };
-        let rx = (self.opds_setup_validation)(OpdsSetupRequest {
-            server_url: checked.server_url,
-            username: checked.username,
-            password: checked.password,
-        });
-        self.begin_setup_save(SetupService::Opds, |s| &mut s.opds, rx);
+        let guard = self.begin_setup_save(
+            SetupService::Opds,
+            |s| &mut s.opds,
+            ServiceSetupEvent::OpdsSave,
+        );
+        (self.opds_setup_validation)(
+            OpdsSetupRequest {
+                server_url: checked.server_url,
+                username: checked.username,
+                password: checked.password,
+            },
+            guard,
+        );
     }
 
     /// Test the typed OPDS setup against its server (the Service page's Test
@@ -93,8 +100,13 @@ impl App {
         else {
             return;
         };
-        let rx = (self.opds_setup_test)(checked.server_url, checked.username, checked.password);
-        self.begin_setup_test(SetupService::Opds, |s| &mut s.opds, rx);
+        let guard = self.begin_setup_test(SetupService::Opds, |s| &mut s.opds);
+        (self.opds_setup_test)(
+            checked.server_url,
+            checked.username,
+            checked.password,
+            guard,
+        );
     }
 }
 

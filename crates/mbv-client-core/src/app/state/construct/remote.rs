@@ -1,15 +1,15 @@
-use super::{App, detached_socket_rx};
+use super::App;
+use crate::app::inbox::{AppInbox, LinkId};
 use crate::app::state::bootstrap::{LocalDaemonBootstrap, bootstrap_legacy_queue};
 use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{
     AudiobookshelfRuntime, EmbyRuntime, FilesystemRuntime, OpdsRuntime, SubsonicRuntime,
 };
 use crate::app::{AppInit, bootstrap_unified_queue};
-use mbv_ctrl::player::PlayerEvent;
 use mbv_emby::EmbyClient;
 use mbv_player::PlayerProxy;
 use mbv_remote_player::DaemonEndpoint;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 
 /// The daemon-side queue snapshot an attaching session seeds its queue
 /// link, local-daemon bootstrap, and queue tabs from.
@@ -183,14 +183,15 @@ impl App {
     pub fn new_remote_with_config(
         client: EmbyClient,
         remote: mbv_remote_player::RemotePlayer,
-        player_rx: mpsc::Receiver<PlayerEvent>,
+        player_link: LinkId,
         endpoint: &DaemonEndpoint,
         config: crate::app::config::Config,
     ) -> Self {
         Self::new_remote_optional_with_config(
             Some(client),
             remote,
-            player_rx,
+            player_link,
+            AppInbox::new(),
             endpoint,
             config,
             mbv_images::ImageDecode::Pixels,
@@ -208,17 +209,13 @@ impl App {
     pub(in crate::app) fn new_remote_optional_with_config(
         client: Option<EmbyClient>,
         remote: mbv_remote_player::RemotePlayer,
-        player_rx: mpsc::Receiver<PlayerEvent>,
+        player_link: LinkId,
+        inbox: AppInbox,
         endpoint: &DaemonEndpoint,
         app_config: crate::app::config::Config,
         image_decode: mbv_images::ImageDecode,
         capabilities: crate::app::state::client_capabilities::ClientCapabilities,
     ) -> Self {
-        let (_, ws_rx) = mpsc::channel::<mbv_ws::WsEvent>();
-        let (_, transport_rx) = mpsc::channel::<mbv_ctrl::TransportCommand>();
-        let (card_image_tx, card_image_rx) =
-            mpsc::channel::<(String, mbv_images::ImageFetchOutcome)>();
-        let channels = crate::app::state::runtime_channels::RuntimeChannels::new();
         let ui_config = crate::app::config::load_ui_config().unwrap_or_default();
         let hidden_libraries = app_config.hidden_libraries.clone();
         let library_routes = app_config.library_routes.clone();
@@ -257,11 +254,10 @@ impl App {
                 snapcast_configured,
             ),
             player,
-            player_rx,
-            ws_rx,
-            transport_rx,
+            player_link,
+            ws_tag: 0,
             ws_send_tx: None,
-            audiobookshelf_socket_rx: detached_socket_rx(),
+            audiobookshelf_socket_tag: 0,
             audiobookshelf_socket_tx: None,
             audiobookshelf_socket_generation: None,
             local_view,
@@ -277,9 +273,7 @@ impl App {
             image_cache_size: ui_config.image_cache_size,
             image_decode,
             visualizer_glyph: ui_config.visualizer_glyph,
-            card_image_tx,
-            card_image_rx,
-            channels,
+            inbox,
             idle_feed: None,
         });
         app.player_endpoint = Some(endpoint.clone());
@@ -304,11 +298,12 @@ mod tests {
     use super::*;
 
     fn construct(config: crate::app::config::Config) -> App {
-        let (remote, player_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+        let (remote, _events) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
         App::new_remote_optional_with_config(
             None,
             remote,
-            player_rx,
+            LinkId::fresh(),
+            AppInbox::new(),
             &DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
             config,
             mbv_images::ImageDecode::Pixels,

@@ -364,12 +364,12 @@ impl App {
             // An unavailable Emby is a resolve failure (task 4.2), never a
             // silent drop: the 4.2 flash fires and the active tab is unchanged.
             let _ = self
-                .channels
-                .lib_tx
+                .inbox
+                .library_sender()
                 .send(LibEvent::Error("Emby is unavailable".into()));
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let music_levels = self.music_levels.clone();
         let library_names: Vec<String> = self
             .libs

@@ -7,7 +7,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{self, Receiver};
 
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
@@ -22,7 +21,7 @@ use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
     GuiListShape,
 };
-use crate::core_thread::CoreInput;
+use crate::core_thread::{TestInputReceiver, test_input_channel};
 use crate::window::app::ROOT_STYLE;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
@@ -124,7 +123,7 @@ fn panel(props: FixtureProps) -> Element {
         lists: lists_handle,
         shown: shown_handle,
     } = props;
-    let (sender, _core) = mpsc::channel::<CoreInput>();
+    let (sender, _core) = test_input_channel();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
     let sections = use_hook(Sections::new);
@@ -187,14 +186,14 @@ struct Fixture {
     library: LibraryState,
     lists: ListStates,
     shown: Signal<bool>,
-    _core: Receiver<CoreInput>,
+    _core: TestInputReceiver,
 }
 
 impl Fixture {
     /// Build the panel in `arrangement` over a section that carries a Hero
     /// only with `hero`.
     fn built(arrangement: GuiArrangement, hero: bool) -> Self {
-        let (sender, core) = mpsc::channel();
+        let (sender, core) = test_input_channel();
         let handle = Rc::new(RefCell::new(None));
         let library = Rc::new(RefCell::new(None));
         let lists = Rc::new(RefCell::new(None));

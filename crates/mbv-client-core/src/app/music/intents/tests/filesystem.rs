@@ -45,15 +45,13 @@ static CONNECTED_ENDPOINTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::ne
 /// owner.
 fn record_route_connect(
     endpoint: &mbv_remote_player::DaemonEndpoint,
-) -> (
-    mbv_remote_player::RemotePlayer,
-    std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-) {
+) -> mbv_remote_player::RemotePlayer {
     CONNECTED_ENDPOINTS
         .lock()
         .unwrap()
         .push(endpoint.to_string());
-    mbv_remote_player::RemotePlayer::stub(Vec::new(), 0)
+    let (remote, _rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    remote
 }
 
 /// The endpoints the connect seam was asked for.
@@ -139,9 +137,7 @@ fn app_with_three_tracks() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>
 /// Land the one block the read worker sent.
 fn land_block(app: &mut App) {
     let event = app
-        .channels
-        .lib_rx
-        .recv_timeout(LANDING_BOUND)
+        .recv_lib_event_within_for_test(LANDING_BOUND)
         .expect("the built block lands on the shared library channel");
     app.handle_lib_event(event, None);
 }
@@ -284,9 +280,7 @@ fn a_superseded_play_leaves_the_newer_plays_queue() {
     let (mut app, command_rx) = app_with_three_tracks();
     app.play_music(&library(), album_target(ALBUM_A), false);
     let superseded = app
-        .channels
-        .lib_rx
-        .recv_timeout(LANDING_BOUND)
+        .recv_lib_event_within_for_test(LANDING_BOUND)
         .expect("the first play's block lands on the shared library channel");
 
     app.play_music(&library(), album_target(ALBUM_B), false);
@@ -363,13 +357,9 @@ fn a_later_filesystem_play_lands_when_the_earlier_one_lands_first() {
     app.play_music(&library(), album_target(ALBUM_A), false);
     app.play_music(&library(), album_target(ALBUM_B), false);
     let mut landings = vec![
-        app.channels
-            .lib_rx
-            .recv_timeout(LANDING_BOUND)
+        app.recv_lib_event_within_for_test(LANDING_BOUND)
             .expect("the first play's block lands on the shared library channel"),
-        app.channels
-            .lib_rx
-            .recv_timeout(LANDING_BOUND)
+        app.recv_lib_event_within_for_test(LANDING_BOUND)
             .expect("the second play's block lands on the shared library channel"),
     ];
     landings.sort_by_key(play_serial);

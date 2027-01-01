@@ -1,12 +1,11 @@
 use crate::app::state::app_struct::{FilesystemMusic, SubsonicMusicCache};
 use crate::app::state::playback::HomeContent;
 use crate::app::state::service_setup::FilesystemMusicReads;
-use crate::app::{App, AppInit, spawn_waking_relay};
+use crate::app::{App, AppInit};
 use indexmap::IndexMap;
 use mbv_ui_model::layout::LEFT_WIDTH_DEFAULT;
 use mbv_ui_model::settings::{PanelFocus, PanelMode};
 use mbv_ui_model::tab_selection::TabSelection;
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 mod remote;
@@ -38,11 +37,6 @@ fn load_position_state_without_pills() -> mbv_queue::LibraryPositionState {
     state
 }
 
-fn detached_socket_rx() -> mpsc::Receiver<mbv_audiobookshelf::socket::SocketEvent> {
-    let (_, rx) = mpsc::channel();
-    rx
-}
-
 impl App {
     #[expect(
         clippy::too_many_lines,
@@ -60,15 +54,6 @@ impl App {
         let test_state_dir_guard = crate::app::config::TestStateDirGuard::new_if_unset();
         let prefs = Self::load_prefs();
         let setup = crate::app::state::service_setup::ServiceSetup::new();
-        // The Owner-snapshot link relays share this wake handle (design D7
-        // of `extract-client-core`); `ClientCore` adopts it so a Client's
-        // installed waker reaches every relay, including the one below.
-        let client_waker = crate::app::ClientWaker::new();
-        // Design D2 of `expand-global-search-services`: each Global Search
-        // worker answers on the search channel, so a landed Service's hits
-        // wake the Client the way the Player's events below do instead of
-        // waiting out the idle cadence.
-        let channels = init.channels.with_waking_search(&client_waker);
         let mut app = App {
             snapclient_setup_signal: Box::new(|revision| {
                 mbv_remote_player::signal_local_snapclient_setup(revision)
@@ -122,6 +107,8 @@ impl App {
             _test_state_dir_guard: test_state_dir_guard,
             #[cfg(any(test, feature = "test"))]
             cast_discovery_starts: 0,
+            #[cfg(any(test, feature = "test"))]
+            sessions_load_starts: 0,
             config: init.config,
             emby_runtime: init.emby_runtime,
             audiobookshelf_runtime: init.audiobookshelf_runtime,
@@ -130,7 +117,7 @@ impl App {
             opds_runtime: init.opds_runtime,
             filesystem_runtime: init.filesystem_runtime,
             setup,
-            channels,
+            inbox: init.inbox,
             audiobookshelf_libraries: Vec::new(),
             audiobookshelf_shelf_cache: std::collections::HashMap::new(),
             tv_upcoming_snapshots: std::collections::HashMap::new(),
@@ -140,18 +127,12 @@ impl App {
             opds_catalog: crate::app::state::opds_catalog::OpdsCatalogState::default(),
             opds_library: crate::app::state::opds_library::OpdsLibraryState::default(),
             player: init.player,
-            client_waker: client_waker.clone(),
-            library_fetch_events: crate::app::state::library_fetch_events::LibraryFetchEvents::new(
-                client_waker.clone(),
-            ),
             owner_exe: None,
-            player_rx: spawn_waking_relay(init.player_rx, client_waker),
-            deferred_player_events: std::collections::VecDeque::new(),
-            deferred_home_events: std::collections::VecDeque::new(),
-            ws_rx: init.ws_rx,
-            transport_rx: init.transport_rx,
+            player_link: init.player_link,
+            transfer_probe_links: Vec::new(),
+            ws_tag: init.ws_tag,
             ws_send_tx: init.ws_send_tx,
-            audiobookshelf_socket_rx: init.audiobookshelf_socket_rx,
+            audiobookshelf_socket_tag: init.audiobookshelf_socket_tag,
             audiobookshelf_socket_tx: init.audiobookshelf_socket_tx,
             audiobookshelf_socket_generation: init.audiobookshelf_socket_generation,
             local_view: init.local_view,
@@ -167,8 +148,6 @@ impl App {
                 init.image_cache_size,
                 init.image_protocol,
                 init.image_protocol_enabled,
-                init.card_image_tx,
-                init.card_image_rx,
             ),
             configured_protocol_suffix: "halfblock",
             pending_protocol_encodes: std::collections::VecDeque::new(),
@@ -259,6 +238,7 @@ impl App {
             settings_destination: mbv_ui_model::settings::SettingsDestination::Main,
             settings_save_at: None,
             feeds_manage: None,
+            feed_add_next_id: 0,
             mouse_capture_pending: None,
             confirm_logout: false,
             notif_failed: false,
@@ -276,8 +256,9 @@ impl App {
             queue_dirty: false,
             pending_owner_source_update: None,
             queue_deferrals: crate::app::QueueDeferrals::default(),
-            last_keepalive: Instant::now(),
             last_capabilities: Instant::now(),
+            navigation_idle_reported: false,
+            last_art_retry_checked: Instant::now(),
             playback_output: None,
             queue_epoch: crate::app::state::queue_owner::QueueEpoch::default(),
             playlist_mutations: std::collections::HashMap::new(),

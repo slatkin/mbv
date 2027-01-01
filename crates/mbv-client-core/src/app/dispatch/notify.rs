@@ -6,7 +6,7 @@ pub use mbv_ui_model::toast::ToastSeverity;
 impl App {
     fn notify_system(&self, msg: &str) {
         if self.system_notifications {
-            let tx = self.channels.notif_action_tx.clone();
+            let tx = self.inbox.notif_action_sender();
             let mut cmd = std::process::Command::new("notify-send");
             cmd.arg("--app-name=mbv")
                 .arg("mbv")

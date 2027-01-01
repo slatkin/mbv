@@ -67,10 +67,10 @@ fn mark_played_shows_played_with_position_zero_in_the_loaded_rows() {
 #[test]
 fn mark_played_propagates_the_stored_state_to_the_owner_queue() {
     let mut app = make_app_stub();
-    let (remote, player_rx, cmd_rx) =
+    let (remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_answered_queue_ops_with_command_rx(Vec::new(), 0);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    app.player_rx = player_rx;
+    app.player_link = LinkId::fresh();
     let marked = feed_entry("ep-1", "feed-a", 4_000_000_000);
     app.feed_tab.entries = vec![vec![marked.clone()]];
     app.feed_tab.all_entries = vec![marked.clone()];

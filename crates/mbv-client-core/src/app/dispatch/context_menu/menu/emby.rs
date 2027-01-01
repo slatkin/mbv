@@ -129,6 +129,7 @@ impl App {
     /// raising it: the TUI's Home `Recently added` opener and the GUI Library
     /// panel's carried row menu share these entries, so the two surfaces
     /// cannot drift.
+    #[must_use]
     pub fn build_explicit_item_context_menu(&self, item: &EmbyItem) -> Option<ContextMenu> {
         self.context_menu_from_resolved_target(Some(item), None, false, false)
     }
@@ -137,6 +138,7 @@ impl App {
     /// without raising it: the same entries the TUI's Home Continue row opens
     /// (Play, Enqueue, the one mark entry, and Remove from Continue
     /// Watching), shared with the GUI Library panel's Home rows.
+    #[must_use]
     pub fn build_continue_watching_context_menu(&self, item: &EmbyItem) -> Option<ContextMenu> {
         self.context_menu_from_resolved_target(Some(item), None, true, false)
     }

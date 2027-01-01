@@ -3,7 +3,6 @@
 //! runs on a thread and nothing waits, so which answer commits is decided by the
 //! request serial alone — exactly the rule the production drain applies.
 
-use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
 use crate::app::App;
@@ -13,7 +12,7 @@ use mbv_opds::OpdsError;
 
 /// The jobs one test's seam holds, oldest first, with the channel each one's
 /// completion rides.
-pub type HeldOpdsRequests = Arc<Mutex<Vec<(OpdsJob, mpsc::Sender<LibEvent>)>>>;
+pub type HeldOpdsRequests = Arc<Mutex<Vec<(OpdsJob, crate::app::inbox::FamilySender<LibEvent>)>>>;
 
 /// Hold every OPDS job this App issues from now on.
 pub fn hold_opds_requests(app: &mut App) -> HeldOpdsRequests {
@@ -48,13 +47,16 @@ pub fn answer_opds_requests_late(app: &mut App, held: &HeldOpdsRequests) {
 }
 
 /// Take the jobs the seam holds, leaving it empty for the next intent.
-fn take(held: &HeldOpdsRequests) -> Vec<(OpdsJob, mpsc::Sender<LibEvent>)> {
+fn take(held: &HeldOpdsRequests) -> Vec<(OpdsJob, crate::app::inbox::FamilySender<LibEvent>)> {
     std::mem::take(&mut *held.lock().expect("the held requests are reachable"))
 }
 
 /// Answer every job of `jobs`, in the order given, and apply each answer through
 /// the Client's drain as it lands.
-fn answer(app: &mut App, jobs: impl Iterator<Item = (OpdsJob, mpsc::Sender<LibEvent>)>) {
+fn answer(
+    app: &mut App,
+    jobs: impl Iterator<Item = (OpdsJob, crate::app::inbox::FamilySender<LibEvent>)>,
+) {
     for (job, tx) in jobs {
         let _ = tx.send(LibEvent::Opds(Box::new(run_opds_job(&job))));
         while app.drain_lib_event() {}

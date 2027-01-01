@@ -168,40 +168,34 @@ impl SnapcastSender {
     }
 }
 
-/// Start the worker thread for one Snapserver endpoint. Every event the thread reports carries `tag`, so the owner can
-/// tell this worker start's events from a replaced one's. The thread connects,
-/// runs the version handshake, reports [`SnapcastEvent::Ready`], then reports
-/// one [`SnapcastEvent::Inbound`] per parsed message. A lost connection
-/// reports [`SnapcastEvent::Lost`] and reconnects after a growing delay.
+/// Start the worker thread for one Snapserver endpoint. Each event the thread
+/// reports goes to `emit`; when it returns `false` the receiver is gone and
+/// the thread ends. The thread connects, runs the version handshake, reports
+/// [`SnapcastEvent::Ready`], then reports one [`SnapcastEvent::Inbound`] per
+/// parsed message. A lost connection reports [`SnapcastEvent::Lost`] and
+/// reconnects after a growing delay.
 #[must_use]
-pub fn start<T: Clone + Send + 'static>(
+pub fn start(
     endpoint: Endpoint,
-    tag: T,
-    event_tx: mpsc::Sender<(T, SnapcastEvent)>,
+    emit: impl Fn(SnapcastEvent) -> bool + Send + 'static,
 ) -> SnapcastSender {
     let (outbound_tx, outbound_rx) = mpsc::sync_channel(OUTBOUND_QUEUE_BOUND);
     thread::spawn(move || {
-        let emit = Emit {
-            tag: &tag,
-            event_tx: &event_tx,
-        };
-        run(&endpoint, &emit, &outbound_rx);
+        run(&endpoint, &Emit { emit: &emit }, &outbound_rx);
     });
     SnapcastSender { outbound_tx }
 }
 
-/// The worker's event outlet: every event carries the tag its owner gave at
-/// start, so the owner can tell the events of a replaced worker from the
-/// current one's.
-struct Emit<'a, T> {
-    tag: &'a T,
-    event_tx: &'a mpsc::Sender<(T, SnapcastEvent)>,
+/// The worker's event outlet: each event goes to the `emit` closure the owner
+/// gave at start.
+struct Emit<'a> {
+    emit: &'a dyn Fn(SnapcastEvent) -> bool,
 }
 
-impl<T: Clone> Emit<'_, T> {
+impl Emit<'_> {
     /// `false` when the owner's receiver is gone, so the thread must exit.
     fn send(&self, event: SnapcastEvent) -> bool {
-        self.event_tx.send((self.tag.clone(), event)).is_ok()
+        (self.emit)(event)
     }
 }
 
@@ -249,7 +243,7 @@ enum SessionEnd {
     Lost(SnapcastError),
 }
 
-fn run<T: Clone>(endpoint: &Endpoint, emit: &Emit<'_, T>, outbound_rx: &mpsc::Receiver<Outbound>) {
+fn run(endpoint: &Endpoint, emit: &Emit<'_>, outbound_rx: &mpsc::Receiver<Outbound>) {
     let mut backoff_secs: u64 = 1;
     loop {
         match session(endpoint, emit, outbound_rx, &mut backoff_secs) {
@@ -331,9 +325,9 @@ fn drain_queued_frames(outbound_rx: &mpsc::Receiver<Outbound>) -> Option<Session
 /// One connected session: drop the frames queued while disconnected, then
 /// connect, handshake, drop the frames queued during that attempt, and run
 /// the read/write loop until the connection drops or shutdown arrives.
-fn session<T: Clone>(
+fn session(
     endpoint: &Endpoint,
-    emit: &Emit<'_, T>,
+    emit: &Emit<'_>,
     outbound_rx: &mpsc::Receiver<Outbound>,
     backoff_secs: &mut u64,
 ) -> SessionEnd {
@@ -432,9 +426,9 @@ impl LivenessWatch {
 /// surfaces as a send failure instead of wedging the thread, and the
 /// liveness watch so a link that receives nothing is probed and, unanswered,
 /// treated as lost.
-fn read_loop<T: Clone>(
+fn read_loop(
     socket: &mut Socket,
-    emit: &Emit<'_, T>,
+    emit: &Emit<'_>,
     outbound_rx: &mpsc::Receiver<Outbound>,
 ) -> SessionEnd {
     let mut watch = LivenessWatch::new();
@@ -500,7 +494,7 @@ fn read_loop<T: Clone>(
 
 /// Parse one text frame and report each inbound message. Returns false when
 /// the event receiver is gone and the thread must exit.
-fn handle_text<T: Clone>(text: &str, emit: &Emit<'_, T>) -> bool {
+fn handle_text(text: &str, emit: &Emit<'_>) -> bool {
     let messages = match parse_frame(text) {
         Ok(messages) => messages,
         Err(error) => {

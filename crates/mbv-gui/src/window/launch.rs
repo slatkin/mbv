@@ -18,9 +18,9 @@
 
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::Receiver;
 
-use crate::core_thread::CoreInput;
+use crate::core_thread::CoreInputSender;
 use crate::gui_core::GuiPinCommand;
 use crate::window::app::ROOT_ELEMENT_ID;
 use crate::window::channel::{CoreLink, EventSlot, WindowEvent, WindowEventSender};
@@ -666,7 +666,7 @@ pub fn create_event_loop() -> EventLoop {
 pub fn launch(
     app: fn() -> Element,
     event_loop: EventLoop,
-    core: Sender<CoreInput>,
+    core: CoreInputSender,
     events: WindowEventSender,
     event_receiver: UnboundedReceiver<WindowEvent>,
     clock: Arc<dyn Clock>,

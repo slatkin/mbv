@@ -163,8 +163,7 @@ build.
   other Client, or a core name of a Client is a missing dependency or a
   compile error, never a review finding.
 - A third Client links `mbv-client-core`, builds its own `ClientCapabilities`,
-  passes `None` where it has no library stores, and implements
-  `drain_client_events` as a no-op. It changes no core code.
+  and passes `None` where it has no library stores. It changes no core code.
 - A GUI edit recompiles no TUI target, and a TUI edit recompiles no GUI
   target. The core compiles once for both.
 - The lints split with the manifests. `mbv-tui` carries the terminal-write
@@ -187,3 +186,13 @@ build.
   Client names, and
   [ADR 0046](0046-the-tui-client-lives-in-its-own-repository.md) parks the
   TUI Client in its own repository.
+
+## Amendments
+
+- 2027-01-01: The core holds the App's step phases and its deadline query, not
+  a Client tick: `App::collect_ready_events`, `App::run_owner_phase`,
+  `App::run_worker_phase`, `App::run_due_deadlines`, `App::finish_step`, and
+  `App::next_deadline`, with the blocking waits `App::wait_until` and
+  `App::wait_blocking`. Each Client owns the loop that calls them, and a Client
+  that keeps no library stores passes `None` to the seam
+  ([ADR 0042](0042-the-client-core-names-no-client.md)).

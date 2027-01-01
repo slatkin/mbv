@@ -16,7 +16,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 
 use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
@@ -30,7 +30,7 @@ use crate::bridge::frame::list::{
     GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame,
     GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::components::list::viewport::{ListMove, ListScroll};
@@ -61,7 +61,7 @@ struct Handles {
 /// store through.
 #[derive(Clone)]
 struct FixtureProps {
-    sender: mpsc::Sender<CoreInput>,
+    sender: CoreInputSender,
     handle: Rc<RefCell<Option<Handles>>>,
 }
 
@@ -239,7 +239,7 @@ struct Fixture {
     lists: ListStates,
     /// The mock core channel's receiver: held so the link's sends land, and
     /// drained by the tests that assert a write sends nothing.
-    receiver: mpsc::Receiver<CoreInput>,
+    receiver: TestInputReceiver,
 }
 
 impl Fixture {
@@ -330,7 +330,7 @@ fn nested_under(doc: &DioxusDocument, selector: &str, attribute: &str) -> bool {
 /// Build the document over the control and let its first render and effects
 /// land. The control starts collapsed: the store holds no expansion.
 fn built() -> Fixture {
-    let (sender, receiver) = mpsc::channel::<CoreInput>();
+    let (sender, receiver) = test_input_channel();
     let handle = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(

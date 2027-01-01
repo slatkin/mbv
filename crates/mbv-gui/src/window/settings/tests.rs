@@ -8,7 +8,7 @@
 //! thread receives.
 
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
@@ -20,7 +20,7 @@ use crate::bridge::frame::settings::{
     GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
 };
 use crate::bridge::keys::{DomKey, DomModifiers, KeyTarget};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::window::app::views::MiniView;
 use crate::window::channel::CoreLink;
 use crate::window::pin::host::PinAvailability;
@@ -57,7 +57,7 @@ struct PinnedFixture {
 /// scenario, and the pinned context when the scenario needs one.
 #[derive(Clone)]
 struct Fixture {
-    tx: mpsc::Sender<CoreInput>,
+    tx: CoreInputSender,
     facts: Facts,
     scenario: Scenario,
     pinned: Option<PinnedFixture>,
@@ -82,7 +82,7 @@ fn harness(fixture: Fixture) -> Element {
 
 /// The store the harness mounts: the plain store, or the store with the
 /// pinned context attached (design D9) over a fresh pin signal and sections.
-fn build_store(tx: mpsc::Sender<CoreInput>, pinned: Option<PinnedFixture>) -> SettingsState {
+fn build_store(tx: CoreInputSender, pinned: Option<PinnedFixture>) -> SettingsState {
     let state = SettingsState::new(CoreLink::new(tx));
     let Some(pinned) = pinned else {
         return state;
@@ -98,9 +98,7 @@ fn build_store(tx: mpsc::Sender<CoreInput>, pinned: Option<PinnedFixture>) -> Se
 /// Run one scenario against a fresh store and return the facts it recorded
 /// and the commands the core link received. Bounded by construction: the
 /// effect runs once and the poll loop stops when the document goes idle.
-fn run(
-    scenario: impl Fn(&SettingsState, &Facts) + 'static,
-) -> (Vec<String>, mpsc::Receiver<CoreInput>) {
+fn run(scenario: impl Fn(&SettingsState, &Facts) + 'static) -> (Vec<String>, TestInputReceiver) {
     run_with(None, scenario)
 }
 
@@ -108,15 +106,15 @@ fn run(
 fn run_pinned(
     pinned: PinnedFixture,
     scenario: impl Fn(&SettingsState, &Facts) + 'static,
-) -> (Vec<String>, mpsc::Receiver<CoreInput>) {
+) -> (Vec<String>, TestInputReceiver) {
     run_with(Some(pinned), scenario)
 }
 
 fn run_with(
     pinned: Option<PinnedFixture>,
     scenario: impl Fn(&SettingsState, &Facts) + 'static,
-) -> (Vec<String>, mpsc::Receiver<CoreInput>) {
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+) -> (Vec<String>, TestInputReceiver) {
+    let (tx, rx) = test_input_channel();
     let facts: Facts = Arc::new(Mutex::new(Vec::new()));
     let fixture = Fixture {
         tx,
@@ -147,7 +145,7 @@ fn poll_until_idle(doc: &mut DioxusDocument) {
 }
 
 /// The Settings commands the scenario sent, as the core thread receives them.
-fn settings_commands(rx: &mpsc::Receiver<CoreInput>) -> Vec<crate::gui_core::GuiSettingsCommand> {
+fn settings_commands(rx: &TestInputReceiver) -> Vec<crate::gui_core::GuiSettingsCommand> {
     let mut commands = Vec::new();
     while let Ok(input) = rx.try_recv() {
         if let CoreInput::Settings(command) = input {

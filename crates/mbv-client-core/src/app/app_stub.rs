@@ -8,6 +8,9 @@
 //! dependent crate's dev-dependency can enable the `test` feature for it;
 //! the shipped builds never compile it.
 
+use crate::app::inbox::LinkId;
+#[cfg(any(test, feature = "test"))]
+use crate::app::state::link_events::LinkEventSender;
 #[cfg(any(test, feature = "test"))]
 use std::sync::{Arc, Mutex};
 
@@ -141,48 +144,20 @@ fn apply_app_stub_defaults(app: &mut App) {
     app.filesystem_music = crate::app::state::app_struct::FilesystemMusic::new(
         crate::app::state::service_setup::FilesystemMusicReads::nothing(),
     );
-    app.filesystem_folder_read = Box::new(|_folders, generation| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        crate::app::dispatch::session::service_startup::FilesystemFolderReceiver { generation, rx }
-    });
+    app.filesystem_folder_read = Box::new(|_folders, _generation, _guard| {});
     // The Snapcast setup validation never leaves the process in a stub: a
     // test that drives a submit installs its own stub, so every other
     // stubbed submit arms no attempt and never opens a real connection to
     // the host a form names.
-    app.snapcast_setup_validation = Box::new(|_request| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
+    app.snapcast_setup_validation = Box::new(|_request, _guard| {});
     // The setup Tests never leave the process in a stub: a test that drives a
     // Test press installs its own stub, so every other stubbed press arms no
     // attempt and never opens a real connection to the values a form names.
-    app.emby_setup_test = Box::new(|_config, _server_url, _username, _password| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
-    app.audiobookshelf_setup_test = Box::new(|_server_url, _api_key| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
-    app.snapcast_setup_test = Box::new(|_input| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
-    app.subsonic_setup_validation = Box::new(|_request| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
-    app.subsonic_setup_test = Box::new(|_server_url, _username, _password| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
+    app.emby_setup_test = Box::new(|_config, _server_url, _username, _password, _guard| {});
+    app.audiobookshelf_setup_test = Box::new(|_server_url, _api_key, _guard| {});
+    app.snapcast_setup_test = Box::new(|_input, _guard| {});
+    app.subsonic_setup_validation = Box::new(|_request, _guard| {});
+    app.subsonic_setup_test = Box::new(|_server_url, _username, _password, _guard| {});
     // Default to a focused window that reported focus in the past, so
     // existing mouse tests dispatch without arming focus explicitly.
     app.refocus_at = Some(
@@ -222,7 +197,7 @@ pub fn stub_app_for_gui_client(
 ) -> (
     App,
     std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>,
-    std::sync::mpsc::Sender<mbv_ctrl::player::PlayerEvent>,
+    LinkEventSender,
 ) {
     let mut app = stub_app_with_queue(n);
     app.set_client_capabilities(transport_client_capabilities());
@@ -230,8 +205,8 @@ pub fn stub_app_for_gui_client(
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     remote.update_status(|status| status.volume_max = 100);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    let (tx, rx) = std::sync::mpsc::channel();
-    app.player_rx = rx;
+    let (link, tx) = app.new_link_for_test();
+    app.player_link = link;
     let current = mbv_queue::NamedQueueId::from_raw(1);
     app.adopt_named_queue_list(
         vec![
@@ -276,13 +251,13 @@ pub fn stub_app_with_queue_and_cmd_rx(
 /// send.
 #[cfg(any(test, feature = "test"))]
 fn app_with_cmd_rx() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
-    let (mut remote, player_rx, cmd_rx) =
+    let (mut remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
     compatibility.set(mbv_ctrl::CTRL_CAP_ANSWERED_QUEUE_OPS, false);
     remote.set_ctrl_compatibility_for_test(compatibility);
     let player = mbv_player::PlayerProxy::from_remote(remote, false);
-    let mut app = built::built_app(player, player_rx);
+    let mut app = built::built_app(player, LinkId::fresh());
     apply_app_stub_defaults(&mut app);
     while cmd_rx.try_recv().is_ok() {}
     (app, cmd_rx)
@@ -560,7 +535,7 @@ pub fn stub_app_with_rebound_quit(chord: &str) -> App {
 #[cfg(any(test, feature = "test"))]
 #[must_use]
 pub fn stub_app_with_cast_target() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
-    let (mut remote, player_rx, cmd_rx) =
+    let (mut remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
     compatibility.set(mbv_ctrl::CTRL_CAP_PLAYBACK_OUTPUT, true);
@@ -570,7 +545,7 @@ pub fn stub_app_with_cast_target() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::
         status.runtime_ticks = 10 * 60 * mbv_emby_model::TICKS_PER_SECOND;
     });
     let player = mbv_player::PlayerProxy::from_remote(remote, false);
-    let mut app = built::built_app(player, player_rx);
+    let mut app = built::built_app(player, LinkId::fresh());
     apply_app_stub_defaults(&mut app);
     app.cast_receivers = vec![mbv_cast::discovery::CastReceiver {
         id: "receiver-1".to_string(),
@@ -600,12 +575,10 @@ pub fn stub_app_with_running_emby_setup_form() -> App {
     let mut app = make_app_stub();
     // The Test's worker never answers: its sender stays alive in the seam, so
     // the attempt stays Testing across ticks.
-    let held: std::sync::Mutex<Vec<std::sync::mpsc::Sender<Result<(), String>>>> =
+    let held: std::sync::Mutex<Vec<crate::app::state::service_setup::SetupTestGuard>> =
         std::sync::Mutex::new(Vec::new());
-    app.emby_setup_test = Box::new(move |_config, _server_url, _username, _password| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        held.lock().unwrap().push(tx);
-        rx
+    app.emby_setup_test = Box::new(move |_config, _server_url, _username, _password, guard| {
+        held.lock().unwrap().push(guard);
     });
     app.test_emby_setup(&[
         "https://emby.example.test".to_string(),
@@ -625,8 +598,7 @@ pub fn stub_app_with_running_emby_setup_form() -> App {
 #[cfg(any(test, feature = "test"))]
 #[must_use]
 pub fn stub_app_with_track_choices() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
-    let (remote, player_rx, cmd_rx) =
-        mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
+    let (remote, _, cmd_rx) = mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     remote.update_status(|status| {
         status.active = true;
         status.audio_tracks = vec![(1, "Stereo".to_string())];
@@ -635,7 +607,7 @@ pub fn stub_app_with_track_choices() -> (App, std::sync::mpsc::Receiver<mbv_ctrl
         status.sub_id = 0;
     });
     let player = mbv_player::PlayerProxy::from_remote(remote, false);
-    let mut app = built::built_app(player, player_rx);
+    let mut app = built::built_app(player, LinkId::fresh());
     apply_app_stub_defaults(&mut app);
     // The construction's preference sync lands on the channel before the
     // test starts; drain it so the test sees only commands its actions send.
@@ -724,8 +696,12 @@ pub fn stub_app_with_completed_emby_startup_and_contents(
 ) -> App {
     let mut app = make_app_stub();
     let generation = app.emby_runtime.generation();
-    let (tx, rx) = std::sync::mpsc::channel();
-    let _ = tx.send(crate::app::dispatch::session::service_startup::Completion {
+    let (in_flight, guard) = crate::app::state::service_setup::CompletionGuard::issue(
+        app.inbox.sender(),
+        generation,
+        crate::app::state::service_setup::ServiceSetupEvent::EmbyStartup,
+    );
+    guard.answer(crate::app::dispatch::session::service_startup::Completion {
         generation,
         result: Ok(crate::app::dispatch::session::service_startup::Startup {
             client: mbv_emby::EmbyClient::new(crate::app::config::Config::default()),
@@ -736,7 +712,7 @@ pub fn stub_app_with_completed_emby_startup_and_contents(
             setup: mbv_config::EmbySetup::default(),
         }),
     });
-    app.setup.emby_startup_rx = Some(crate::app::state::service_setup::Worker { generation, rx });
+    app.setup.emby_startup_rx = Some(in_flight);
     app
 }
 
@@ -765,12 +741,10 @@ pub(in crate::app) mod test_reads;
 /// sends no player event, so a test's sends are the first ones.
 #[cfg(any(test, feature = "test"))]
 #[must_use]
-pub fn stub_app_with_local_daemon_events(
-    n: usize,
-) -> (App, std::sync::mpsc::Sender<mbv_ctrl::player::PlayerEvent>) {
+pub fn stub_app_with_local_daemon_events(n: usize) -> (App, LinkEventSender) {
     let mut app = stub_app_with_queue(n);
     app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
-    let (tx, rx) = std::sync::mpsc::channel();
-    app.player_rx = rx;
+    let (link, tx) = app.new_link_for_test();
+    app.player_link = link;
     (app, tx)
 }

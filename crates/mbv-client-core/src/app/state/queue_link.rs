@@ -1,3 +1,4 @@
+use crate::app::inbox::LinkId;
 use crate::app::{
     App, PendingQueueAction, QueueLink, QueueLinkResolution, QueueTarget, QueueView, UndoEntry,
 };
@@ -8,28 +9,63 @@ impl App {
         self.remote_view.is_some()
     }
 
+    #[must_use]
     pub fn has_direct_remote_queue(&self) -> bool {
         self.has_remote_queue()
     }
 
-    /// Return the Player link and event receiver that own the requested
-    /// queue. Local resolves to the suspended home link when present.
-    pub fn queue_link(
-        &mut self,
-        link: QueueLink,
-    ) -> (
-        &mbv_player::PlayerProxy,
-        &mut std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-    ) {
-        match (link, self.suspended_local.as_mut()) {
-            (QueueLink::Local, Some(home)) => (&home.player, &mut home.player_rx),
-            _ => (&self.player, &mut self.player_rx),
+    /// Return the Player link that owns the requested queue. Local resolves to
+    /// the suspended home link when present.
+    #[must_use]
+    pub fn queue_link(&self, link: QueueLink) -> &mbv_player::PlayerProxy {
+        match (link, self.suspended_local.as_ref()) {
+            (QueueLink::Local, Some(home)) => &home.player,
+            _ => &self.player,
         }
+    }
+
+    /// The Owner link `link`'s queue reads from: the suspended home link for
+    /// `Local` while one is suspended, else the active link. The same choice
+    /// as [`App::queue_link`].
+    pub(in crate::app) fn link_id_for(&self, link: QueueLink) -> LinkId {
+        match (link, self.suspended_local.as_ref()) {
+            (QueueLink::Local, Some(home)) => home.player_link,
+            _ => self.player_link,
+        }
+    }
+
+    /// The queue link an Owner link serves: `Local` for the suspended home
+    /// link, else the queue link the active connection resolves to. The
+    /// inverse of [`App::link_id_for`] for a live link.
+    pub(in crate::app) fn queue_link_of(&self, link: LinkId) -> QueueLink {
+        match self.suspended_local.as_ref() {
+            Some(home) if home.player_link == link => QueueLink::Local,
+            _ => self.active_queue_link(),
+        }
+    }
+
+    /// The links whose events a read delivers now: the active link, the
+    /// suspended home link, and each open transfer probe link.
+    pub(in crate::app) fn live_owner_links(&self) -> Vec<LinkId> {
+        let mut live = self.owner_phase_links();
+        live.extend(self.transfer_probe_links.iter().copied());
+        live
+    }
+
+    /// Take the first Player event of `link` from the mailbox, in arrival
+    /// order. An event of a link that is not live is removed when it is met.
+    pub(in crate::app) fn take_link_player_event(
+        &mut self,
+        link: LinkId,
+    ) -> Option<mbv_ctrl::player::PlayerEvent> {
+        let live = self.live_owner_links();
+        self.inbox.take_owner_player(link, &live)
     }
 
     /// The `PlayerProxy` that owns the Local queue's state: the suspended home
     /// link when present, else the current player. Read-only counterpart of
     /// [`App::queue_link`] for `QueueLink::Local`.
+    #[must_use]
     pub fn local_queue_player(&self) -> &mbv_player::PlayerProxy {
         self.suspended_local
             .as_ref()
@@ -96,6 +132,7 @@ impl App {
     /// # Panics
     ///
     /// Panics when the requested Peer link has no remote queue.
+    #[must_use]
     pub fn queue_for_link(&self, link: QueueLink) -> &QueueView {
         match link {
             QueueLink::Local => &self.local_view,
@@ -107,6 +144,7 @@ impl App {
     }
 
     /// Position of `slot_id` in `link`'s queue, if present.
+    #[must_use]
     pub fn slot_index(&self, link: QueueLink, slot_id: QueueSlotId) -> Option<usize> {
         self.queue_for_link(link).slot_index(slot_id)
     }
@@ -241,6 +279,7 @@ impl App {
     /// resolve to (ADR 0034: each Player owner keeps its own queue, and the
     /// shown queue follows the connection, so the viewed and playing links
     /// are one link — there is no split accessor).
+    #[must_use]
     pub fn playing_queue_link(&self) -> QueueLink {
         self.queue_link_resolution().playback_target()
     }
@@ -248,6 +287,7 @@ impl App {
     /// The queue the Client presents: the peer's queue on the peer link, and
     /// on the local link the shown resting queue's own view when the GUI Client
     /// shows one, else the current queue's `local_view` (design D7).
+    #[must_use]
     pub fn displayed_queue(&self) -> &QueueView {
         match self.playing_queue_link() {
             QueueLink::Local => self.shown_local_queue(),
@@ -276,6 +316,7 @@ impl App {
         self.displayed_queue().slot_index(slot_id)
     }
 
+    #[must_use]
     pub fn playback_queue(&self) -> &QueueView {
         self.queue_for_link(self.playing_queue_link())
     }
@@ -283,6 +324,7 @@ impl App {
     /// The queue item the playhead names in the playback queue, from a
     /// displayed playback state the caller already read. `None` while idle
     /// or past the shown queue's end.
+    #[must_use]
     pub fn queue_item_at_playhead(
         &self,
         state: mbv_ui_model::playback::PlaybackState,

@@ -8,7 +8,6 @@
 //! the core.
 
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
@@ -20,7 +19,7 @@ use crate::bridge::frame::list::{
     GuiListHeaderFrame, GuiListHeadingFrame, GuiListId, GuiListRefreshFrame, GuiListShape,
     GuiServiceMarkFrame,
 };
-use crate::core_thread::CoreInput;
+use crate::core_thread::{TestInputReceiver, test_input_channel};
 use crate::gui_core::{GuiListLayout, GuiListSort, GuiListSortFrame, GuiSortTarget};
 use crate::window::channel::CoreLink;
 use crate::window::list_states::ListStates;
@@ -105,8 +104,8 @@ fn frame(header: GuiListHeaderFrame) -> GuiListFrame {
 
 /// A document whose root mounts the header of `frame`, and the channel the
 /// header's acts arrive on.
-fn mounted(frame: GuiListFrame) -> (DioxusDocument, mpsc::Receiver<CoreInput>) {
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+fn mounted(frame: GuiListFrame) -> (DioxusDocument, TestInputReceiver) {
+    let (tx, rx) = test_input_channel();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             move |frame: GuiListFrame| {

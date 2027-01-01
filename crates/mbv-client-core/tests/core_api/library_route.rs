@@ -16,12 +16,10 @@ fn app_construction_never_attempts_a_daemon_route_connect() {
     static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     fn counting_connect(
         _endpoint: &mbv_remote_player::DaemonEndpoint,
-    ) -> (
-        mbv_remote_player::RemotePlayer,
-        std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-    ) {
+    ) -> mbv_remote_player::RemotePlayer {
         CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        mbv_remote_player::RemotePlayer::stub(Vec::new(), 0)
+        let (remote, _rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+        remote
     }
 
     let _guard = TestStateDirGuard::new();

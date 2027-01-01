@@ -4,7 +4,6 @@
 //! opens a window, sleeps, or reaches the core.
 
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
@@ -23,7 +22,7 @@ use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiQueuePlayback, GuiTransportAvailability,
 };
 use crate::bridge::layout::LayoutSize;
-use crate::core_thread::CoreInput;
+use crate::core_thread::test_input_channel;
 use crate::window::arrangement::GuiArrangement;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -202,7 +201,7 @@ fn bar_props() -> LibraryTopBarProps {
 /// clock, the playhead, the art events, the timers, the widths, and the Library
 /// store. It hands back the sections, which the Library store shares.
 fn window_contexts() -> Sections {
-    let (sender, _core) = mpsc::channel::<CoreInput>();
+    let (sender, _core) = test_input_channel();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
     provide_context(use_layout_reporter());

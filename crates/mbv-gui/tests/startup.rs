@@ -5,18 +5,15 @@
 //! fill used to start. The Emby responses come from the in-memory mock
 //! transport, so no request leaves the process and no Owner runs (design D13).
 
-use std::sync::mpsc;
-
 use mbv_client_core::{
-    App, ClientTickHost, Config, stub_app_with_cached_emby_client,
-    stub_app_with_completed_emby_startup,
+    App, Config, stub_app_with_cached_emby_client, stub_app_with_completed_emby_startup,
 };
 use mbv_config::TestStateDirGuard;
 use mbv_emby::EmbyClient;
 use mbv_emby_model::EmbyItem;
 use mbv_gui::core_thread::{
-    CoreInput, CoreThread, FocusWindowSink, PinnedWindowSink, QuitSink, SectionSink,
-    StopVideoRouteSink, WindowVideoSink,
+    CoreThread, FocusWindowSink, PinnedWindowSink, QuitSink, SectionSink, StopVideoRouteSink,
+    WindowVideoSink, core_input_channel,
 };
 use mbv_gui::gui_core::GuiCore;
 use mbv_net::mock_http::MockHttp;
@@ -42,7 +39,7 @@ fn music_view() -> EmbyItem {
 /// fetch the test never scripted.
 fn core_over(app: App) -> CoreThread {
     let _state_dir = TestStateDirGuard::new_if_unset();
-    let (_tx, rx) = mpsc::channel::<CoreInput>();
+    let (_tx, queue) = core_input_channel(app.client_input_sender());
     let sink: SectionSink = Box::new(|_| {});
     let quit: QuitSink = Box::new(|| {});
     let pin_toggle: PinnedWindowSink = Box::new(|_| {});
@@ -51,7 +48,7 @@ fn core_over(app: App) -> CoreThread {
     let stop_video_route: StopVideoRouteSink = Box::new(|| {});
     CoreThread::new(
         GuiCore::new(app),
-        rx,
+        queue,
         sink,
         quit,
         pin_toggle,
@@ -72,9 +69,12 @@ fn has_music_tab(core: &mut CoreThread) -> bool {
 /// The regression guard for the discovery the deleted client fill ran: both
 /// the `/Sessions` load and the cast discovery start.
 fn assert_discovery_started(core: &mut CoreThread) {
-    assert!(
-        core.app_mut().sessions_load_started_for_test(),
-        "the playback-target discovery must start the sessions load"
+    // The count, not the in-flight flag: a step's worker phase can drain a fast
+    // load's failure after the start, and that clears the flag again.
+    assert_eq!(
+        core.app_mut().sessions_load_starts_for_test(),
+        1,
+        "the playback-target discovery must start one sessions load"
     );
     assert_eq!(
         core.app_mut().cast_discovery_starts_for_test(),
@@ -112,11 +112,10 @@ fn a_cached_emby_client_landing_finds_the_music_tab_and_starts_the_discovery() {
 #[test]
 fn a_mocked_emby_startup_completion_lands_the_catalog_and_starts_the_discovery() {
     let mut core = core_over(stub_app_with_completed_emby_startup(vec![music_view()]));
+    core.set_nonblocking_wait_for_test(true);
 
-    assert!(
-        core.drain_startup_workers(),
-        "the drain applied the startup"
-    );
+    // The step's owner phase reads the completion the worker sent.
+    assert!(core.step(), "the step ran");
 
     assert!(has_music_tab(&mut core), "the startup lands the Music tab");
     assert_discovery_started(&mut core);

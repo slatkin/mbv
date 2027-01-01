@@ -15,9 +15,9 @@ use crate::app::tests::route_state::stub_endpoint;
 #[test]
 fn a_gui_client_connected_to_a_peer_shows_a_local_queue() {
     let mut app = app_with_named_queues(make_items(3));
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
     let sess = make_session("peer-host", "mbv");
-    app.switch_to_direct_remote(&sess, remote, remote_rx, &stub_endpoint());
+    app.switch_to_direct_remote(&sess, remote, LinkId::fresh(), &stub_endpoint());
     assert!(app.suspended_local.is_some(), "the local link stays held");
     app.set_client_capabilities(transport_client_capabilities());
 
@@ -33,9 +33,9 @@ fn a_gui_client_connected_to_a_peer_shows_a_local_queue() {
 #[test]
 fn the_tui_link_keeps_the_connection_rule() {
     let mut app = app_with_named_queues(make_items(3));
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(make_items(2), 0);
     let sess = make_session("peer-host", "mbv");
-    app.switch_to_direct_remote(&sess, remote, remote_rx, &stub_endpoint());
+    app.switch_to_direct_remote(&sess, remote, LinkId::fresh(), &stub_endpoint());
     app.shown_entry = Some(crate::app::state::playback::ShownEntry::Local(current()));
 
     assert_eq!(app.playing_queue_link(), QueueLink::Peer);
@@ -370,10 +370,10 @@ fn a_resting_queue_play_mutes_the_shown_local_owner_not_the_peer() {
 fn the_tui_panel_and_transport_keep_the_connection_rule() {
     let (mut app, home_cmd_rx) = make_local_daemon_app_stub_with_cmd_rx(make_items(3));
     while home_cmd_rx.try_recv().is_ok() {}
-    let (peer, peer_rx, peer_cmd_rx) =
+    let (peer, _peer_rx, peer_cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(make_items(2), 1);
     let sess = make_session("peer-host", "mbv");
-    app.switch_to_direct_remote(&sess, peer, peer_rx, &stub_endpoint());
+    app.switch_to_direct_remote(&sess, peer, LinkId::fresh(), &stub_endpoint());
     app.player
         .update_status(|status| status.position_ticks = PEER_POSITION);
     while peer_cmd_rx.try_recv().is_ok() {}

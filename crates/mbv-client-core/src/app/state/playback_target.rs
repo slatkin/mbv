@@ -15,6 +15,7 @@ pub struct LocalPlaybackTarget;
 
 impl App {
     /// Returns the observed playback state for rendering.
+    #[must_use]
     pub fn effective_playback_state(&self) -> mbv_ui_model::playback::PlaybackState {
         // The panel and its gates follow the shown entry's owner (design D7 of
         // `gui-named-queues`, ADR 0041), so a GUI Client showing a local queue
@@ -60,6 +61,7 @@ impl App {
     /// state: active-and-unpaused `Playing`, active-and-paused `Paused`,
     /// inactive `Idle` (a paused flag on an inactive transport is
     /// unreachable and collapses to `Idle`).
+    #[must_use]
     pub fn now_playing_status(&self) -> NowPlayingStatus {
         let state = self.effective_playback_state();
         match (state.active, state.paused) {
@@ -86,10 +88,12 @@ impl App {
     }
 
     /// Whether the `QueueColumn`'s visual slot should be reserved and painted.
+    #[must_use]
     pub fn visual_slot_shown(&self) -> bool {
         self.now_playing_status() != NowPlayingStatus::Idle && !self.visual_slot_hide_in_effect()
     }
 
+    #[must_use]
     pub fn pending_playback_slot(&self) -> Option<mbv_queue::QueueSlotId> {
         self.queue_for_link(self.playing_queue_link())
             .pending_playback_slot()
@@ -150,6 +154,7 @@ impl App {
     /// control scenario keeps the target presented as disconnected and the
     /// output selection usable. `None` (no report yet, or the connection was
     /// replaced/lost) and `Local` both read as not-Cast.
+    #[must_use]
     pub fn output_is_cast(&self) -> bool {
         matches!(
             self.playback_output,

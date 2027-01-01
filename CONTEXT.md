@@ -216,7 +216,7 @@ The Client kind that presents a native window. It is the `mbv` program and the d
 _Avoid_: windowed client, desktop client, GUI (bare, for the app)
 
 ### Client core
-The crate `mbv-client-core`. It holds the state and behaviour the GUI Client shares with it: each interaction rule one time — `App`, dispatch, the neutral state and events, Surface state, the focus stack, the one Keyboard Router, list capacity, and the semantic hit map — together with the Client tick and the Client-side Owner find, start, and attach. It names no GUI toolkit, and no Client crate names another Client ([ADR 0043](docs/adr/0043-clients-are-separate-crates-over-one-client-core.md)). A Client owns only three things: painting, its own geometry, and the translation of raw input into neutral events, and it never reimplements an interaction rule. A surface the Client presents alone, such as the *GUI Library panel*, keeps its rules in that Client.
+The crate `mbv-client-core`. It holds the state and behaviour the GUI Client shares with it: each interaction rule one time — `App`, dispatch, the neutral state and events, Surface state, the focus stack, the one Keyboard Router, list capacity, and the semantic hit map — together with the step the Client's loop runs (`App::next_deadline`, `App::run_owner_phase`, `App::run_worker_phase`, `App::run_due_deadlines`, and `App::finish_step`) and the Client-side Owner find, start, and attach. It names no GUI toolkit, and no Client crate names another Client ([ADR 0043](docs/adr/0043-clients-are-separate-crates-over-one-client-core.md)). A Client owns only three things: painting, its own geometry, and the translation of raw input into neutral events, and it never reimplements an interaction rule. A surface the Client presents alone, such as the *GUI Library panel*, keeps its rules in that Client.
 _Avoid_: core (bare), shared UI layer, interaction layer (bare)
 
 ### Client capability
@@ -760,7 +760,7 @@ One named part of what the GUI window paints. The *Client core* sends it with it
 _Avoid_: frame section, slice
 
 ### Section batch
-The one update that carries the window sections that changed in one tick. The *Client core* sends at most one batch per tick, on the one `mbv://sections` event. The full batch that answers `sync` carries every present section at its current revision; it is the one form that may be called a snapshot.
+The one update that carries the window sections that changed in one step. The *Client core* sends at most one batch per step, as one `WindowEvent::Batch`. The full batch that answers `sync` carries every present section at its current revision; it is the one form that may be called a snapshot.
 _Avoid_: frame, snapshot (except for the full batch that answers `sync`)
 
 ### Playhead anchor

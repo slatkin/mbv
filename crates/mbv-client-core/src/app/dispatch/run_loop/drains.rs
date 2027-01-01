@@ -1,7 +1,7 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::state::playback::PendingQueueAction;
-use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_answer};
+use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_in_flight_answer};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 
 /// Resolve one target's local apply against the cached progress (design D6).
@@ -56,6 +56,7 @@ impl App {
             .drain_setup(
                 SetupService::Audiobookshelf,
                 |s| &mut s.audiobookshelf,
+                crate::app::inbox::AppInbox::next_audiobookshelf_save,
                 App::apply_audiobookshelf_setup_completion,
             )
             .is_some();
@@ -68,7 +69,11 @@ impl App {
     /// completion from a superseded setup generation is dropped whole, the
     /// same gate the shows completion applies on arrival.
     fn drain_audiobookshelf_mark_event(&mut self) -> bool {
-        let Some((generation, answer)) = take_answer(&mut self.setup.audiobookshelf_mark_rx) else {
+        let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.audiobookshelf_mark_rx, || {
+                self.inbox.next_audiobookshelf_mark()
+            })
+        else {
             return false;
         };
         match answer {
@@ -187,7 +192,7 @@ impl App {
             return;
         }
         let result = {
-            let (player, _) = self.queue_link(crate::app::QueueLink::Local);
+            let player = self.queue_link(crate::app::QueueLink::Local);
             player
                 .remote()
                 .send_queue_op(mbv_remote_player::QueueOp::ApplyProgress { updates }, None)
@@ -198,7 +203,10 @@ impl App {
     }
 
     fn drain_audiobookshelf_worker_events(&mut self) -> bool {
-        let Some((generation, answer)) = take_answer(&mut self.setup.audiobookshelf_startup_rx)
+        let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.audiobookshelf_startup_rx, || {
+                self.inbox.next_audiobookshelf_startup()
+            })
         else {
             return false;
         };
@@ -212,7 +220,10 @@ impl App {
     }
 
     fn drain_audiobookshelf_catalog_event(&mut self) -> bool {
-        let Some((generation, answer)) = take_answer(&mut self.setup.audiobookshelf_catalog_rx)
+        let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.audiobookshelf_catalog_rx, || {
+                self.inbox.next_audiobookshelf_catalog()
+            })
         else {
             return false;
         };
@@ -350,7 +361,7 @@ impl App {
                         self.audiobookshelf_browse[index].catalog_request,
                         library.id.clone(),
                         0,
-                        self.channels.lib_tx.clone(),
+                        self.inbox.library_sender(),
                     );
                 }
                 mbv_ui_model::audiobookshelf_browse::AudiobookshelfBrowseKind::Book => {
@@ -360,7 +371,7 @@ impl App {
                         self.audiobookshelf_book_browse[index].catalog_request,
                         library.id.clone(),
                         0,
-                        self.channels.lib_tx.clone(),
+                        self.inbox.library_sender(),
                     );
                 }
             }
@@ -373,7 +384,7 @@ impl App {
     /// received so the caller can fold that into its own `had_events` for render scheduling.
     pub(in crate::app) fn drain_notif_actions(&mut self) -> bool {
         let mut produced = false;
-        while let Ok(action) = self.channels.notif_action_rx.try_recv() {
+        while let Some(action) = self.inbox.next_notif_action() {
             produced = true;
             match action.as_str() {
                 "clear:yes" => {
@@ -398,7 +409,7 @@ impl App {
     /// `had_events`.
     pub(in crate::app) fn drain_session_events(&mut self) -> bool {
         let mut produced = false;
-        while let Ok(ev) = self.channels.sessions_rx.try_recv() {
+        while let Some(ev) = self.inbox.next_session() {
             produced = true;
             self.handle_session_event(ev);
         }

@@ -35,7 +35,7 @@ exits.
 configuration, runs the Owner attach campaign (`src/attach.rs`) — before
 `attach_owner` the GUI claims its `ClientCapabilities` (`ShownQueueEntries`
 and `TransportChipKeys`) itself — and
-then runs `ClientCore::tick` in a loop over a `GuiCore { app, gui }`
+then runs `CoreThread::step` in a loop over a `GuiCore { app, gui }`
 ([ADR 0042](../adr/0042-the-client-core-names-no-client.md)). `GuiCore` wraps the attached `App` by composition and owns the
 `GuiClientState` beside it: every GUI-only field, the library stores the
 GUI's projections read and write, the open overlay, the Settings and
@@ -43,41 +43,58 @@ Playlists screens, and the panel toggles. The core never names a field of
 `GuiClientState`; the state is its own `ClientLibraryStores` implementor, so
 the core's library-event drain applies each event's collected
 `ClientLibraryEffect`s through it, after that event and before the next.
-The thread waits on a `std::sync::mpsc` channel of `CoreInput` values
-(`Key`, `Pointer`, `Layout`, `Library`, `Settings`, `Sync`, `Art`, `Wake`,
-`Close`) with a timeout of `CLIENT_IDLE_CADENCE`. `Art` carries one image load
-that the `mbv-art` scheme raised: an `ArtRequest` with the request path and a
-reply callback that answers it once. The installed `ClientWaker` sends
-`Wake` into the same channel, so Owner events and timers wake the
-core. `CoreThread` implements `ClientTickHost` over the slice's
-Surface state; the drains for surfaces the first slice does not present are
-documented no-ops. The GUI's Client-only fetch results (a group's albums, a
-plain Emby library's root list, a Shows library's New episodes) do not ride
-the shared library event enum ([ADR 0042](../adr/0042-the-client-core-names-no-client.md)): their workers send a
-`LibraryFetchEvent` on a channel the `App` owns, and the shared tick drains it
-through `ClientTickHost::drain_client_events` (`GuiCore::drain_client_event`,
-looping) after the library drain; a landed fetch wakes the tick through the
-same `ClientWaker` the other channels use. The card-image completion drain
-(`App::drain_card_image_completions`, the shell drain without the
-TV-workspace re-push) runs because the Queue playback visual slot paints: it
-lands the slot's artwork fetches in the image cache the `mbv-art` scheme
-answers from.
+
+A step waits for work, runs the App's Owner phase and then its worker phase,
+runs the deadlines that came due, runs the input phase, and sends the sections
+it changed (`src/core_thread/step.rs`). The wait is not a timer: a step with
+nothing ready sleeps until the App's next armed deadline (`App::next_deadline`)
+or, with none armed, until the next event arrives (`App::wait_until`,
+`App::wait_blocking`). A deferred event, a waiting input, or a pending restart
+skips the wait, so a later step never sleeps on work it already holds.
+
+The window's inputs land in one queue that both ends share, not in the
+mailbox: `CoreLink` pushes a `CoreInput` into an
+`Arc<Mutex<VecDeque<CoreInput>>>` (`src/core_thread/input_queue.rs`), and a
+push to an empty queue sends one `AppEvent::ClientInput` wake into the App's
+mailbox (`AppEventSender::wake_client_input`). A push to a queue that already
+holds an input sends no wake, so several window events before one step are one
+wake. `CoreInput` carries the front end's translated input (a key chord, a
+pointer act, the pointer activity or outside press no control claimed, a
+Library, Settings, Playlists, Snapcast, reader, or pin request, and a list,
+hero, or summary act), a `Layout` report, a `Sync` request for a full snapshot,
+the window's video-route facts, an `Art` request, and `Close`. The step answers
+every art request before it routes an input: the request carries one image load
+that the `mbv-art` scheme raised, an `ArtRequest` with the request path and a
+reply callback that answers it once, and the answer sets no mark. The routing
+arms for surfaces the first slice does not present are documented no-ops.
+
+The GUI's Client-only fetch results (a group's albums, a plain Emby library's
+root list, a Shows library's New episodes) do not ride the shared library event
+enum ([ADR 0042](../adr/0042-the-client-core-names-no-client.md)): their workers send an `AppEvent` of the
+`ClientLibraryFetch` variant to the App's mailbox, and the step drains the
+staged events after the worker phase (`GuiCore::drain_client_event`, looping)
+and records `EventOrigin::ClientLibraryFetch`. The worker phase drains the
+card-image completions (`App::drain_card_image_completions`, the shell drain
+without the TV-workspace re-push) because the Queue playback visual slot
+paints, and records `EventOrigin::CardImages`: it lands the slot's artwork
+fetches in the image cache the `mbv-art` scheme answers from.
 
 The window's event handlers never touch the `App`. They only translate the
-input and push it into the channel through `CoreLink`. No mbv code in
+input and push it into the input queue through `CoreLink`. No mbv code in
 `mbv-gui` is `async`. The `dioxus-native` asset resolver is the only tokio
 edge in `mbv-gui`.
 
-The core thread sends a section batch after every tick that changed state,
+The core thread sends a section batch after every step that changed state,
 through `SectionLedger::collect` (`src/sections.rs`, design D2): the compared
-sections build on every tick and compare with the last built value, the
+sections build on every collect and compare with the last built value, the
 gated sections build only while a mark names them, and the batch goes out
-only when at least one section differs from the value the window holds. A
-timeout tick with nothing changed sends nothing. The wait on
-`CLIENT_IDLE_CADENCE` is a tick timer, not a repaint timer: the shared tick
-has time-based phases (the delayed settings save, the session polls, the
-websocket keepalive, toast expiry), so the wait stays, and a tick it ends
-sends only what changed. The window asks for a full snapshot with `CoreLink::sync` when its root
+only when at least one section differs from the value the window holds. A step
+that moved nothing sends nothing: `collect` runs only when an event landed, a
+non-`Art` and non-`Layout` input ran, a due deadline fired, or a restart or a
+`Sync` input asked for it. The time-based work runs on the App's own
+deadlines: the delayed settings save, toast expiry, the OPDS upload flush, the
+navigation-idle gate, an interrupted art retry, and the capability refresh
+(`App::next_deadline`). The window asks for a full snapshot with `CoreLink::sync` when its root
 mounts, so a restarted window does not wait for a state change. When the
 event loop ends, `main` delivers `CoreInput::Close`; the run ends as a quit, and the exit
 boundary runs `client_exit_teardown` before the `App` drops.
@@ -88,8 +105,8 @@ shutdown is announced before its socket closes (`daemon-disconnect-`
 `handling`: "A deliberate shutdown is announced before the socket closes"),
 and the announce reaches the App through the core's drain half:
 `PlayerEvent::DaemonShutdownAnnounced` sets the run-loop quit signal
-(`infra/signals.rs` in the core), the GUI core's `step` polls it beside the
-tick outcome, and the run ends through the quit edge — the window closes,
+(`infra/signals.rs` in the core), the GUI core's `step` reads it beside its own
+quit outcome, and the run ends through the quit edge — the window closes,
 and the run's exit boundary saves the GUI's launch location first
 (design D9), then runs `client_exit_teardown`. (`gui_core.run_quit` logs
 the reason with the App's exit message.) An unannounced ctrl-link loss is
@@ -379,7 +396,7 @@ the bind answers that, and its failure takes the attention request.
 The core sends the window its updates on the window channel as `WindowEvent`
 values (`src/window/channel.rs`): the batch, the quit edge, the art answers,
 the timers, the focus and re-dock facts, and the Owner's pinned-window
-toggle. The one update a tick sends is `WindowEvent::Batch`; it carries a
+toggle. The one update a step sends is `WindowEvent::Batch`; it carries a
 `GuiSectionBatch` (`src/bridge/sections.rs`). The batch is a Rust value that crosses the
 channel as it is: no serialization runs. The batch has one optional field
 for each window section; a present field is a `GuiSection { revision, value }`,
@@ -416,12 +433,12 @@ its own measurement of the panel container; no section carries a breakpoint
 class (design D10).
 
 A section's revision starts at 1 and grows by one for each built value that
-differs from the last built value. The compared sections build on every tick
+differs from the last built value. The compared sections build on every collect
 and compare with the last built value, so a build that matches sends
 nothing. The gated sections (`theme`, `library`, `search`, `settings`,
-`playlists`) build
-only while a mark names them (design D3): an input that resolved, a drain
-hook that reported work, a passed deadline, or a moved playhead.
+`playlists`, `snapcast`, `reader`) build
+only while a mark names them (design D3): a landed event origin, an input that
+ran, a passed deadline, or a moved playhead.
 
 `GuiQueuePlayback` carries the player panel's facts. The status-indicator
 cluster (`statusIndicators`) is the resolution, audio, and subtitle labels
@@ -2396,8 +2413,9 @@ results at once.
 — navigates to the row's item through the core's navigation and closes the
 results. `searchClose` clears them. No overlay request rides these commands,
 because the GUI fronts its own results. The GUI mounts no search component,
-so the core thread's tick host runs `App::drain_gui_search_results` in place
-of its no-op, and the frame carries the store that drain fills. A row the store no longer holds logs
+so the core thread's step drains `GuiCore::drain_gui_search_results` and
+records `EventOrigin::Search`, and the frame carries the store that drain
+fills. A row the store no longer holds logs
 and changes nothing.
 
 The `play` and
@@ -2841,9 +2859,9 @@ page head paints the Filesystem mark, the Lucide folder icon, beside the
 Service's state. The content cursor walks the Enable row, the Add, one Remove
 per folder, and the layout pick, in paint order.
 
-The sidebar requests reach the GUI through one per-tick drain
-(`CoreThread::drain_pending_overlay`, `src/core_thread/settings.rs`).
-`ClientTickHost` gets no new hook: after input routing the core takes
+The sidebar requests reach the GUI through the step's one drain
+(`CoreThread::drain_pending_overlay`, `src/core_thread/settings.rs`). The step
+adds no mark for it: after input routing the core takes
 `App::pending_overlay` once and matches it exhaustively — one documented arm
 per variant, no wildcard. `ToggleSidebar(Settings)` toggles the F2 group,
 `ToggleSidebar(Sessions)` is logged as undelivered, `ToggleSidebar(Playlists)`
@@ -2936,7 +2954,7 @@ window ever waits on an Owner that never comes
 `launch`. The core thread loads the configuration and runs the attach
 campaign, `AttachCampaign::run` (`src/attach.rs`), which returns
 `Result<App, AttachFailure>`. On `Ok` the thread keeps the `App`, starts the
-Services, and runs the tick loop. On `Err` it sends the failure text and ends.
+Services, and runs the step loop. On `Err` it sends the failure text and ends.
 
 The Owner's application version, build identity, and wire identity arrive in
 the hello and are display only; the Settings rows show them.

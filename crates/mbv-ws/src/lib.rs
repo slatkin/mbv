@@ -4,7 +4,7 @@
 //! handle live here. Session semantics belong to `mbv-emby`; reconnect timing
 //! comes from `mbv-net`.
 
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read, Write};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -53,12 +53,29 @@ impl WsSender {
     }
 }
 
-fn drop_stale_outbound(out_rx: &mpsc::Receiver<OutboundMessage>) {
+/// Drops queued text, answers queued flushes, and returns `true` when a
+/// `Shutdown` was queued.
+fn drop_stale_outbound(out_rx: &mpsc::Receiver<OutboundMessage>) -> bool {
+    let mut shutdown = false;
     while let Ok(msg) = out_rx.try_recv() {
-        if let OutboundMessage::Flush(tx) = msg {
-            let _ = tx.send(());
+        match msg {
+            OutboundMessage::Text(_) => {}
+            OutboundMessage::Flush(tx) => {
+                let _ = tx.send(());
+            }
+            OutboundMessage::Shutdown => shutdown = true,
         }
     }
+    shutdown
+}
+
+/// Runs `drop_stale_outbound` and logs when it reports a queued `Shutdown`.
+fn shutdown_queued(out_rx: &mpsc::Receiver<OutboundMessage>) -> bool {
+    let queued = drop_stale_outbound(out_rx);
+    if queued {
+        tracing::info!(name: "ws.connection.shutdown", target: "ws", "shutdown queued while disconnected");
+    }
+    queued
 }
 
 #[derive(Debug)]
@@ -202,12 +219,14 @@ fn parse_general_command(data: &Value) -> Option<WsEvent> {
     }
 }
 
+/// Starts the connection thread. Each inbound event goes to `emit`; when it
+/// returns `false` the receiver is gone and the thread ends.
 #[must_use]
-pub fn start(ws_url: String, event_tx: mpsc::Sender<WsEvent>) -> WsSender {
+pub fn start(ws_url: String, emit: impl Fn(WsEvent) -> bool + Send + 'static) -> WsSender {
     let (out_tx, out_rx) = mpsc::channel::<OutboundMessage>();
     let connected = Arc::new(AtomicBool::new(false));
     let connected_bg = Arc::clone(&connected);
-    thread::spawn(move || reconnect_loop(&ws_url, &event_tx, &out_rx, &connected_bg));
+    thread::spawn(move || reconnect_loop(&ws_url, &emit, &out_rx, &connected_bg));
     WsSender {
         tx: out_tx,
         connected,
@@ -216,7 +235,7 @@ pub fn start(ws_url: String, event_tx: mpsc::Sender<WsEvent>) -> WsSender {
 
 type WsSocket = tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>;
 
-#[derive(PartialEq)]
+#[derive(Debug, PartialEq)]
 enum ConnectionResult {
     Reconnect,
     Shutdown,
@@ -225,7 +244,7 @@ enum ConnectionResult {
 
 fn reconnect_loop(
     ws_url: &str,
-    event_tx: &mpsc::Sender<WsEvent>,
+    emit: &dyn Fn(WsEvent) -> bool,
     out_rx: &mpsc::Receiver<OutboundMessage>,
     connected: &Arc<AtomicBool>,
 ) {
@@ -237,9 +256,13 @@ fn reconnect_loop(
             Ok((mut socket, _)) => {
                 // Successful connection — reset backoff.
                 backoff_secs = 1;
-                prepare_connection(&socket, out_rx);
+                prepare_connection(&socket);
+                if shutdown_queued(out_rx) {
+                    let _ = socket.close(None);
+                    return;
+                }
                 connected.store(true, Ordering::Relaxed);
-                let result = run_connection(&mut socket, out_rx, event_tx);
+                let result = run_connection(&mut socket, out_rx, emit, KEEPALIVE_INTERVAL);
                 if result == ConnectionResult::EventReceiverClosed {
                     return;
                 }
@@ -253,12 +276,18 @@ fn reconnect_loop(
                 tracing::warn!(name: "ws.connection.failed", target: "ws", error = %e, "connect failed");
             }
         }
+        if shutdown_queued(out_rx) {
+            return;
+        }
         // M3: Exponential backoff with jitter, max 60s.
         mbv_net::reconnect_backoff_sleep(&mut backoff_secs, mbv_net::ReconnectTarget::Ws);
+        if shutdown_queued(out_rx) {
+            return;
+        }
     }
 }
 
-fn prepare_connection(socket: &WsSocket, out_rx: &mpsc::Receiver<OutboundMessage>) {
+fn prepare_connection(socket: &WsSocket) {
     // Short read timeout so we can drain outbound messages between reads.
     let timeout = Some(Duration::from_millis(100));
     match socket.get_ref() {
@@ -271,22 +300,22 @@ fn prepare_connection(socket: &WsSocket, out_rx: &mpsc::Receiver<OutboundMessage
         _ => {}
     }
     tracing::info!(name: "ws.connection.connected", target: "ws", "connected");
-
-    // Drop any stale outbound text messages buffered while disconnected so
-    // an old progress update is never replayed after reconnect.
-    drop_stale_outbound(out_rx);
 }
 
 const PING_INTERVAL: Duration = Duration::from_secs(20);
 const PONG_TIMEOUT: Duration = Duration::from_secs(45);
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(30);
+const KEEPALIVE_FRAME: &str = r#"{"MessageType":"KeepAlive"}"#;
 
-fn run_connection(
-    socket: &mut WsSocket,
+fn run_connection<S: Read + Write>(
+    socket: &mut tungstenite::WebSocket<S>,
     out_rx: &mpsc::Receiver<OutboundMessage>,
-    event_tx: &mpsc::Sender<WsEvent>,
+    emit: &dyn Fn(WsEvent) -> bool,
+    keepalive_interval: Duration,
 ) -> ConnectionResult {
     let mut last_activity = Instant::now();
     let mut last_ping = Instant::now();
+    let mut last_keepalive = Instant::now();
 
     loop {
         match drain_outbound(socket, out_rx) {
@@ -297,10 +326,13 @@ fn run_connection(
         if !send_heartbeat(socket, &mut last_ping, PING_INTERVAL) {
             return ConnectionResult::Reconnect;
         }
+        if !send_keepalive(socket, &mut last_keepalive, keepalive_interval) {
+            return ConnectionResult::Reconnect;
+        }
         if connection_timed_out(last_activity, PONG_TIMEOUT) {
             return ConnectionResult::Reconnect;
         }
-        match read_message(socket, event_tx, &mut last_activity) {
+        match read_message(socket, emit, &mut last_activity) {
             ReadResult::Continue => {}
             ReadResult::Reconnect => return ConnectionResult::Reconnect,
             ReadResult::EventReceiverClosed => return ConnectionResult::EventReceiverClosed,
@@ -314,8 +346,8 @@ enum OutboundResult {
     Shutdown,
 }
 
-fn drain_outbound(
-    socket: &mut WsSocket,
+fn drain_outbound<S: Read + Write>(
+    socket: &mut tungstenite::WebSocket<S>,
     out_rx: &mpsc::Receiver<OutboundMessage>,
 ) -> OutboundResult {
     while let Ok(msg) = out_rx.try_recv() {
@@ -335,7 +367,11 @@ fn drain_outbound(
     OutboundResult::Continue
 }
 
-fn send_heartbeat(socket: &mut WsSocket, last_ping: &mut Instant, interval: Duration) -> bool {
+fn send_heartbeat<S: Read + Write>(
+    socket: &mut tungstenite::WebSocket<S>,
+    last_ping: &mut Instant,
+    interval: Duration,
+) -> bool {
     if last_ping.elapsed() < interval {
         return true;
     }
@@ -344,6 +380,22 @@ fn send_heartbeat(socket: &mut WsSocket, last_ping: &mut Instant, interval: Dura
         return false;
     }
     *last_ping = Instant::now();
+    true
+}
+
+fn send_keepalive<S: Read + Write>(
+    socket: &mut tungstenite::WebSocket<S>,
+    last_keepalive: &mut Instant,
+    interval: Duration,
+) -> bool {
+    if last_keepalive.elapsed() < interval {
+        return true;
+    }
+    if socket.send(Message::Text(KEEPALIVE_FRAME.into())).is_err() {
+        tracing::warn!(name: "ws.keepalive.failed", target: "ws", "keepalive send failed; reconnecting");
+        return false;
+    }
+    *last_keepalive = Instant::now();
     true
 }
 
@@ -361,16 +413,16 @@ enum ReadResult {
     EventReceiverClosed,
 }
 
-fn read_message(
-    socket: &mut WsSocket,
-    event_tx: &mpsc::Sender<WsEvent>,
+fn read_message<S: Read + Write>(
+    socket: &mut tungstenite::WebSocket<S>,
+    emit: &dyn Fn(WsEvent) -> bool,
     last_activity: &mut Instant,
 ) -> ReadResult {
     match socket.read() {
         Ok(Message::Text(txt)) => {
             *last_activity = Instant::now();
             if let Some(ev) = parse(&txt)
-                && event_tx.send(ev).is_err()
+                && !emit(ev)
             {
                 return ReadResult::EventReceiverClosed;
             }
@@ -592,5 +644,94 @@ mod tests {
 
         done_rx.recv_timeout(Duration::from_millis(100)).unwrap();
         rx.try_recv().unwrap_err();
+    }
+
+    #[test]
+    fn drop_stale_outbound_reports_a_queued_shutdown_among_stale_text() {
+        let (tx, rx) = mpsc::channel();
+        tx.send(OutboundMessage::Text("stale".into())).unwrap();
+        tx.send(OutboundMessage::Shutdown).unwrap();
+        tx.send(OutboundMessage::Text("stale again".into()))
+            .unwrap();
+
+        assert!(drop_stale_outbound(&rx));
+    }
+
+    // ── Connection loop over an in-memory socket ─────────────────────────────
+
+    /// In-memory stream: reads replay `input`, then report end of stream;
+    /// writes collect into `written`. No socket, no port.
+    struct MemoryStream {
+        input: std::io::Cursor<Vec<u8>>,
+        written: Vec<u8>,
+    }
+
+    impl Read for MemoryStream {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.input.read(buf)
+        }
+    }
+
+    impl Write for MemoryStream {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.written.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A masked text frame with an all-zero mask key, so the payload stays
+    /// readable. A server-role socket requires masked client frames.
+    fn masked_text_frame(payload: &str) -> Vec<u8> {
+        let len = u8::try_from(payload.len()).expect("short test payload");
+        let mut frame = vec![0x81, 0x80 | len, 0, 0, 0, 0];
+        frame.extend_from_slice(payload.as_bytes());
+        frame
+    }
+
+    /// Runs one connection over `input`; returns the result and every byte written.
+    fn run_over(
+        input: Vec<u8>,
+        keepalive_interval: Duration,
+        emit: &dyn Fn(WsEvent) -> bool,
+    ) -> (ConnectionResult, String) {
+        let stream = MemoryStream {
+            input: std::io::Cursor::new(input),
+            written: Vec::new(),
+        };
+        let mut socket = tungstenite::WebSocket::from_raw_socket(
+            stream,
+            tungstenite::protocol::Role::Server,
+            None,
+        );
+        let (_out_tx, out_rx) = mpsc::channel::<OutboundMessage>();
+        let result = run_connection(&mut socket, &out_rx, emit, keepalive_interval);
+        let written = String::from_utf8_lossy(&socket.get_ref().written).into_owned();
+        (result, written)
+    }
+
+    fn user_data_changed_frame() -> Vec<u8> {
+        masked_text_frame(r#"{"MessageType":"UserDataChanged"}"#)
+    }
+
+    #[rstest]
+    #[case::due_interval_sends_keepalive(Duration::ZERO, true)]
+    #[case::interval_not_elapsed_sends_nothing(Duration::from_secs(3600), false)]
+    fn keepalive_is_sent_only_when_due(#[case] interval: Duration, #[case] sent: bool) {
+        let (_, written) = run_over(user_data_changed_frame(), interval, &|_: WsEvent| true);
+        assert_eq!(written.contains(KEEPALIVE_FRAME), sent);
+    }
+
+    #[test]
+    fn a_sink_that_returns_false_ends_the_connection_cleanly() {
+        let (result, _) = run_over(
+            user_data_changed_frame(),
+            Duration::from_secs(3600),
+            &|_: WsEvent| false,
+        );
+        assert_eq!(result, ConnectionResult::EventReceiverClosed);
     }
 }

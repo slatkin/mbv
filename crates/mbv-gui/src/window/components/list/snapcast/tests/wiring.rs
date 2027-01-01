@@ -16,7 +16,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blitz_dom::Document as _;
 use blitz_traits::events::{BlitzKeyEvent, KeyState, MouseEventButtons, UiEvent};
@@ -29,7 +28,7 @@ use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::frame::snapcast::GuiSnapcastFrame;
 use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::bridge::layout::LayoutSize;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::gui_core::GuiSnapcastCommand;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -75,7 +74,7 @@ type Out = (
     Rc<RefCell<Option<Sections>>>,
     Rc<RefCell<Option<ListStates>>>,
     Rc<RefCell<Option<ListDragSession>>>,
-    Sender<CoreInput>,
+    CoreInputSender,
 );
 
 /// The wired window's properties.
@@ -195,7 +194,7 @@ fn wiring_root(props: Props) -> Element {
 struct Wired {
     doc: DioxusDocument,
     session: ListDragSession,
-    receiver: Receiver<CoreInput>,
+    receiver: TestInputReceiver,
 }
 
 impl Wired {
@@ -222,7 +221,7 @@ impl Wired {
 /// box and its rows settle, and the root focused so a keydown reaches the
 /// window's key handler.
 fn wired(snapcast: GuiSnapcastFrame) -> Wired {
-    let (sender, receiver) = channel::<CoreInput>();
+    let (sender, receiver) = test_input_channel();
     let sections_out: Rc<RefCell<Option<Sections>>> = Rc::new(RefCell::new(None));
     let lists_out: Rc<RefCell<Option<ListStates>>> = Rc::new(RefCell::new(None));
     let session_out: Rc<RefCell<Option<ListDragSession>>> = Rc::new(RefCell::new(None));

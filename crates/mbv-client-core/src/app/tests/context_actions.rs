@@ -2,6 +2,7 @@ use super::{make_app_stub, make_item};
 use crate::app::ContextAction;
 use crate::app::dispatch::library::stores::{ClientLibraryEffect, ClientLibraryStores};
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::inbox::LinkId;
 use crate::app::state::service_runtime::EmbyRuntime;
 use mbv_emby::EmbyClient;
 use mbv_net::mock_http::MockHttp;
@@ -45,10 +46,10 @@ fn app_with_mock_emby(
         EmbyClient::new(app.config.lock().unwrap().clone()).with_test_agent(http.agent());
     client.user_id = "user".into();
     app.emby_runtime = EmbyRuntime::ready(Arc::new(Mutex::new(client)));
-    let (remote, player_rx, cmd_rx) =
+    let (remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_answered_queue_ops_with_command_rx(Vec::new(), 0);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    app.player_rx = player_rx;
+    app.player_link = LinkId::fresh();
     (app, cmd_rx)
 }
 

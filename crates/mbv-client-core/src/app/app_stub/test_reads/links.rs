@@ -11,7 +11,10 @@
 
 use super::super::App;
 use crate::app::dispatch::session::switch::RemoteExit;
+use crate::app::inbox::{AppEvent, LinkId};
 use mbv_ctrl::CtrlCmd;
+use mbv_remote_player::RemoteEvent;
+use mbv_snapcast::SnapcastEvent;
 use std::sync::mpsc;
 
 impl App {
@@ -26,11 +29,11 @@ impl App {
         &mut self,
         compat: mbv_ctrl::CtrlCompatibility,
     ) -> mpsc::Receiver<CtrlCmd> {
-        let (mut remote, player_rx, cmd_rx) =
+        let (mut remote, _, cmd_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         remote.set_ctrl_compatibility_for_test(compat);
         self.player = mbv_player::PlayerProxy::from_remote(remote, false);
-        self.player_rx = player_rx;
+        self.player_link = LinkId::fresh();
         cmd_rx
     }
 
@@ -59,11 +62,11 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     #[must_use]
     pub fn set_player_with_command_rx_for_test(&mut self) -> mpsc::Receiver<CtrlCmd> {
-        let (remote, player_rx, cmd_rx) =
+        let (remote, _, cmd_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         remote.update_status(|status| status.volume_max = 100);
         self.player = mbv_player::PlayerProxy::from_remote(remote, false);
-        self.player_rx = player_rx;
+        self.player_link = LinkId::fresh();
         cmd_rx
     }
 
@@ -89,11 +92,11 @@ impl App {
     /// connection keeps answering for the peer link beside it.
     #[cfg(any(test, feature = "test"))]
     pub fn set_suspended_local_for_test(&mut self) {
-        let (remote, player_rx, cmd_rx) =
+        let (remote, _, cmd_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         self.suspended_local = Some(crate::app::state::playback::SuspendedLocalSession {
             player: mbv_player::PlayerProxy::from_remote(remote, false),
-            player_rx,
+            player_link: LinkId::fresh(),
         });
         HOME_COMMANDS.with(|slot| *slot.borrow_mut() = Some(cmd_rx));
     }
@@ -114,24 +117,51 @@ impl App {
         HOME_COMMANDS.with(|slot| took_pinned_window_report(slot, pinned))
     }
 
-    /// Suspend the home Player the `suspended_local` seam installed and
-    /// deliver its Player events over `event_rx`, so a test drains one
-    /// injected `PlayerEvent` inside a step: what the home link sends is the
-    /// test's to send.
+    /// Put `event` in the mailbox under the current Snapcast worker start's
+    /// token, as the worker sends it, so the next worker phase applies it
+    /// (design D9). Sent on the calling thread; no socket opens.
     ///
     /// # Panics
     ///
-    /// Panics when no home link is suspended: the events would have no link
-    /// to arrive on.
+    /// Panics when the core's mailbox holds no receiver.
     #[cfg(any(test, feature = "test"))]
-    pub fn set_suspended_local_events_for_test(
-        &mut self,
-        event_rx: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-    ) {
-        self.suspended_local
-            .as_mut()
-            .expect("a suspended home link to deliver events over")
-            .player_rx = event_rx;
+    #[doc(hidden)]
+    pub fn land_snapcast_event_for_test(&self, event: SnapcastEvent) {
+        assert!(
+            self.inbox.sender().send(AppEvent::Snapcast {
+                tag: self.snapcast_runtime.worker_tag(),
+                event: Box::new(event),
+            }),
+            "the core mailbox holds a receiver"
+        );
+    }
+
+    /// Start a Snapcast worker phase, as the Snapcast setup does, so a landed
+    /// `SnapcastEvent` carries the current worker's token (design D9). No
+    /// socket opens.
+    #[cfg(any(test, feature = "test"))]
+    #[doc(hidden)]
+    pub fn record_snapcast_worker_start_for_test(&mut self) {
+        self.snapcast_runtime.record_worker_start();
+    }
+
+    /// Put a `StatusUpdated` of the active link in the mailbox, as the active
+    /// connection's reader sends it, so the next Owner phase reports
+    /// `OwnerStatus` (design D9). Sent on the calling thread; no socket opens.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the core's mailbox holds no receiver.
+    #[cfg(any(test, feature = "test"))]
+    #[doc(hidden)]
+    pub fn land_owner_status_for_test(&self) {
+        assert!(
+            self.inbox.sender().send(AppEvent::Owner {
+                link: self.player_link,
+                event: Box::new(RemoteEvent::StatusUpdated),
+            }),
+            "the core mailbox holds a receiver"
+        );
     }
 
     /// Attach a stub peer Owner exactly as the Sessions-panel's direct-remote
@@ -147,7 +177,7 @@ impl App {
     ) {
         let (remote, _) = mbv_remote_player::RemotePlayer::stub(items, 0);
         let sess = mbv_emby::test_support::make_session(device_name, "mbv");
-        self.switch_to_direct_remote(&sess, remote, mpsc::channel().1, endpoint);
+        self.switch_to_direct_remote(&sess, remote, LinkId::fresh(), endpoint);
     }
 
     /// Attach a caller-built peer Owner exactly as the Sessions-panel's
@@ -159,7 +189,7 @@ impl App {
         &mut self,
         device_name: &str,
         remote: mbv_remote_player::RemotePlayer,
-        peer_events: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
+        peer_events: LinkId,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         let sess = mbv_emby::test_support::make_session(device_name, "mbv");
@@ -179,16 +209,6 @@ impl App {
     #[must_use]
     pub fn has_remote_view_for_test(&self) -> bool {
         self.remote_view.is_some()
-    }
-
-    /// Deliver the active link's Player events over `event_rx`, so a test
-    /// drains one injected `PlayerEvent` inside a step.
-    #[cfg(any(test, feature = "test"))]
-    pub fn set_active_player_events_for_test(
-        &mut self,
-        event_rx: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-    ) {
-        self.player_rx = event_rx;
     }
 
     /// Hold `endpoint` as the endpoint this Client connects to: `Local` for a
@@ -295,7 +315,7 @@ impl App {
         &mut self,
         sess: &mbv_emby::SessionInfo,
         remote: mbv_remote_player::RemotePlayer,
-        peer_events: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
+        peer_events: LinkId,
         endpoint: &mbv_remote_player::DaemonEndpoint,
     ) {
         self.switch_to_direct_remote(sess, remote, peer_events, endpoint);
@@ -337,18 +357,20 @@ impl App {
         self.active_route = route;
     }
 
-    /// Suspend `player` as the home Player link, delivering its events over
-    /// `player_rx`, exactly as a peer attach leaves the home link: what a
+    /// Suspend `player` as the home Player link, delivering its events to
+    /// `player_link`, exactly as a peer attach leaves the home link: what a
     /// test that holds the home stub daemon observes its suspended link
     /// receives.
     #[cfg(any(test, feature = "test"))]
     pub fn suspend_home_link_for_test(
         &mut self,
         player: mbv_player::PlayerProxy,
-        player_rx: mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
+        player_link: LinkId,
     ) {
-        self.suspended_local =
-            Some(crate::app::state::playback::SuspendedLocalSession { player, player_rx });
+        self.suspended_local = Some(crate::app::state::playback::SuspendedLocalSession {
+            player,
+            player_link,
+        });
     }
 
     /// Drop the suspended home link, as a home-link loss behind an active

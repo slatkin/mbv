@@ -19,6 +19,7 @@ use mbv_ctrl::{
 use mbv_net::stream::SocketStream;
 
 use crate::ClientHelloClaims;
+use crate::RemoteEvent;
 
 use crate::RemotePlayer;
 
@@ -36,7 +37,7 @@ pub use owner_actions::{
     signal_local_daemon_service_setup, signal_local_snapclient_setup,
 };
 
-use events::apply_ctrl_event;
+use events::{EventSink, RemoteSink, apply_ctrl_event};
 use handshake::{
     DAEMON_HANDSHAKE_HARD_BOUND, HandshakeRole, PLAYBACK_OUTPUT_SEED_READ_TIMEOUT, SeedLineRead,
     perform_handshake_with_role, read_playback_output_seed,
@@ -78,7 +79,7 @@ struct ReaderThreadState {
     disconnect_notified: Arc<AtomicBool>,
     shutdown_announced: Arc<AtomicBool>,
     shutdown_request: Arc<Mutex<Option<mpsc::Sender<crate::ShutdownResponse>>>>,
-    event_tx: mpsc::Sender<PlayerEvent>,
+    event_tx: EventSink,
 }
 
 /// Builds a `RemotePlayer` over an already-connected control stream.
@@ -179,6 +180,33 @@ fn connect_stream_as(
     claims: &ClientHelloClaims,
     seed_read_timeout: Duration,
 ) -> Result<(RemotePlayer, mpsc::Receiver<PlayerEvent>), crate::RemotePlayerError> {
+    let (sink, event_rx) = channel_sink();
+    let player = connect_stream_with_sink(stream, role, claims, seed_read_timeout, sink)?;
+    Ok((player, event_rx))
+}
+
+/// A sink that forwards each `PlayerEvent` to a channel and drops
+/// `StatusUpdated`. It is the form `connect_endpoint`, `connect_follower`, and
+/// the test seams take.
+fn channel_sink() -> (EventSink, mpsc::Receiver<PlayerEvent>) {
+    let (event_tx, event_rx) = mpsc::channel::<PlayerEvent>();
+    let sink = EventSink::new(move |event| match event {
+        RemoteEvent::Player(player_event) => event_tx.send(player_event).is_ok(),
+        RemoteEvent::StatusUpdated => true,
+    });
+    (sink, event_rx)
+}
+
+/// Builds the `RemotePlayer` over `stream`, delivering every reader-path event
+/// to `event_tx`. Connect-time and disconnect-time events go through it too,
+/// in the order the reader path produces them.
+fn connect_stream_with_sink(
+    stream: SocketStream,
+    role: HandshakeRole,
+    claims: &ClientHelloClaims,
+    seed_read_timeout: Duration,
+    event_tx: EventSink,
+) -> Result<RemotePlayer, crate::RemotePlayerError> {
     // Kept aside for `disconnect()` (#233) -- taken before `stream` is
     // moved into the writer thread below.
     let disconnect_stream = stream.try_clone()?;
@@ -198,7 +226,6 @@ fn connect_stream_as(
     let shutdown_request_tx: Arc<Mutex<Option<mpsc::Sender<crate::ShutdownResponse>>>> =
         Arc::new(Mutex::new(None));
 
-    let (event_tx, event_rx) = mpsc::channel::<PlayerEvent>();
     let (cmd_tx, cmd_rx) = mpsc::channel::<CtrlCmd>();
 
     // The handshake (hello exchange + initial state + tolerant playback-
@@ -274,25 +301,40 @@ fn connect_stream_as(
         );
     });
 
-    Ok((
-        RemotePlayer {
-            status,
-            subtitle_prefs,
-            unified_queue,
-            playback_output,
-            cmd_tx,
-            disconnected,
-            shutdown_announced,
-            ctrl_compatibility,
-            owner_build,
-            control_stream: Arc::new(Mutex::new(Some(disconnect_stream))),
-            next_playback_id,
-            next_queue_op_id,
-            pending_playback,
-            shutdown_request_tx,
-        },
-        event_rx,
-    ))
+    Ok(RemotePlayer {
+        status,
+        subtitle_prefs,
+        unified_queue,
+        playback_output,
+        cmd_tx,
+        disconnected,
+        shutdown_announced,
+        ctrl_compatibility,
+        owner_build,
+        control_stream: Arc::new(Mutex::new(Some(disconnect_stream))),
+        next_playback_id,
+        next_queue_op_id,
+        pending_playback,
+        shutdown_request_tx,
+    })
+}
+
+/// Connects to `endpoint` as a control Client. Each reader-path event goes to
+/// `emit`; a `false` return means the consumer has gone.
+pub(crate) fn connect_endpoint_with_sink(
+    endpoint: &DaemonEndpoint,
+    claims: &ClientHelloClaims,
+    emit: impl Fn(RemoteEvent) -> bool + Send + 'static,
+) -> Result<RemotePlayer, crate::RemotePlayerError> {
+    let stream = endpoint.connect_stream()?;
+    tracing::info!(name: "remote.daemon_connection.started", target: "remote", endpoint = %endpoint, "connecting to daemon endpoint");
+    connect_stream_with_sink(
+        stream,
+        HandshakeRole::Client,
+        claims,
+        PLAYBACK_OUTPUT_SEED_READ_TIMEOUT,
+        EventSink::new(emit),
+    )
 }
 
 /// Correlation peer (D5 "Ctrl connections"): the owner joins its
@@ -369,9 +411,9 @@ fn read_remote_events(reader: impl BufRead, state: ReaderThreadState) {
         // close the connection), so this structured disconnect is a
         // deliberate daemon shutdown.
         shutdown_announced.store(true, Ordering::SeqCst);
-        let _ = event_tx.send(PlayerEvent::DaemonShutdownAnnounced);
+        let _ = event_tx.send_player(PlayerEvent::DaemonShutdownAnnounced);
     } else if !window_refused && !disconnect_notified.swap(true, Ordering::SeqCst) {
-        let _ = event_tx.send(PlayerEvent::RemoteDisconnected(
+        let _ = event_tx.send_player(PlayerEvent::RemoteDisconnected(
             mbv_ctrl::player::CONNECTION_LOST_MESSAGE.to_string(),
         ));
     }
@@ -392,7 +434,7 @@ fn apply_playback_output_seed(
     playback_output: &Arc<Mutex<Option<mbv_ctrl::OutputState>>>,
     status: &Arc<Mutex<PlayerStatus>>,
     unified_queue: &Arc<Mutex<Option<UnifiedQueueStateData>>>,
-    event_tx: &mpsc::Sender<PlayerEvent>,
+    event_tx: &impl RemoteSink,
     pending_playback: &Arc<Mutex<HashMap<u64, PlaybackIntent>>>,
 ) {
     let Some(seed) = seed else { return };
@@ -440,7 +482,7 @@ fn handle_remote_line(
     playback_output: &Arc<Mutex<Option<mbv_ctrl::OutputState>>>,
     pending_playback: &Arc<Mutex<HashMap<u64, PlaybackIntent>>>,
     shutdown_request: &Arc<Mutex<Option<mpsc::Sender<crate::ShutdownResponse>>>>,
-    event_tx: &mpsc::Sender<PlayerEvent>,
+    event_tx: &impl RemoteSink,
 ) -> RemoteLine {
     let Ok(ev) = serde_json::from_str::<CtrlEvent>(line) else {
         tracing::warn!(name: "remote.daemon_event_parse.failed", target: "remote", bytes = line.len(), "unrecognized event from daemon");
@@ -488,7 +530,7 @@ fn write_remote_commands(
     cmd_rx: &mpsc::Receiver<CtrlCmd>,
     disconnected: &Arc<AtomicBool>,
     disconnect_notified: &Arc<AtomicBool>,
-    event_tx: &mpsc::Sender<PlayerEvent>,
+    event_tx: &impl RemoteSink,
 ) {
     while let Ok(cmd) = cmd_rx.recv() {
         let Ok(json) = serde_json::to_string(&cmd) else {
@@ -498,7 +540,7 @@ fn write_remote_commands(
             tracing::warn!(name: "remote.daemon_command_write.failed", target: "remote", error = %error, "failed to write command to daemon");
             disconnected.store(true, Ordering::SeqCst);
             if !disconnect_notified.swap(true, Ordering::SeqCst) {
-                let _ = event_tx.send(PlayerEvent::RemoteDisconnected(
+                let _ = event_tx.send_player(PlayerEvent::RemoteDisconnected(
                     mbv_ctrl::player::CONNECTION_LOST_MESSAGE.to_string(),
                 ));
             }
@@ -529,6 +571,26 @@ pub fn connect_stub_daemon_pair() -> Result<
     ),
     String,
 > {
+    let (event_tx, event_rx) = mpsc::channel::<PlayerEvent>();
+    let (player, peer) = connect_stub_daemon_pair_with_sink(move |event| match event {
+        RemoteEvent::Player(player_event) => event_tx.send(player_event).is_ok(),
+        RemoteEvent::StatusUpdated => true,
+    })?;
+    Ok((player, event_rx, peer))
+}
+
+/// [`connect_stub_daemon_pair`], but the connection delivers its events to
+/// `emit`, as [`RemotePlayer::connect_endpoint_with_sink`] does.
+///
+/// # Panics
+///
+/// The spawned peer thread panics if `UnixStream::try_clone` fails on the
+/// daemon end of the pair, if writing or reading the stub handshake hits an IO
+/// error, or if the handshake events cannot be serialized to JSON.
+#[cfg(any(test, feature = "test"))]
+pub fn connect_stub_daemon_pair_with_sink(
+    emit: impl Fn(RemoteEvent) -> bool + Send + 'static,
+) -> Result<(RemotePlayer, std::thread::JoinHandle<()>), String> {
     let (client, daemon) = UnixStream::pair().map_err(|e| e.to_string())?;
     let peer = std::thread::spawn(move || {
         let mut writer = daemon.try_clone().unwrap();
@@ -558,8 +620,9 @@ pub fn connect_stub_daemon_pair() -> Result<
             }
         }
     });
-    let (player, rx) = connect_stream(
+    let player = connect_stream_with_sink(
         SocketStream::Unix(client),
+        HandshakeRole::Client,
         &crate::ClientHelloClaims {
             named_queues: false,
             window: crate::WindowClaims {
@@ -569,7 +632,9 @@ pub fn connect_stub_daemon_pair() -> Result<
             swap_token: None,
             ..crate::ClientHelloClaims::default()
         },
+        PLAYBACK_OUTPUT_SEED_READ_TIMEOUT,
+        EventSink::new(emit),
     )
     .map_err(|error| error.to_string())?;
-    Ok((player, rx, peer))
+    Ok((player, peer))
 }

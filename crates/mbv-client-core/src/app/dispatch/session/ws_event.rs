@@ -84,7 +84,7 @@ impl App {
                 // effects); the computed content travels into the stored
                 // `home_content` via lib_tx (task 5.3d).
                 if let Ok(content) = self.fetch_home() {
-                    let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+                    let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
                         ModelContentEvent::HomeContentRefreshed(Box::new(content)),
                     ));
                 }
@@ -237,12 +237,12 @@ mod tests {
 
         app.handle_ws_event(WsEvent::UserDataChanged);
 
-        match app.channels.lib_rx.try_recv() {
-            Ok(LibEvent::ModelContent(ModelContentEvent::HomeContentRefreshed(content))) => {
+        match app.try_recv_lib_event() {
+            Some(LibEvent::ModelContent(ModelContentEvent::HomeContentRefreshed(content))) => {
                 assert_eq!(content.continue_items, [] as [mbv_emby_model::EmbyItem; 0]);
             }
-            Ok(_) => panic!("a successful home fetch must emit HomeContentRefreshed"),
-            Err(e) => panic!("expected a HomeContentRefreshed event, got none: {e}"),
+            Some(_) => panic!("a successful home fetch must emit HomeContentRefreshed"),
+            None => panic!("expected a HomeContentRefreshed event, got none"),
         }
     }
 }

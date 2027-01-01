@@ -66,7 +66,7 @@ impl App {
                 asked: OpdsRequest::Read(ask),
                 client,
             },
-            self.channels.lib_tx.clone(),
+            self.inbox.library_sender(),
         );
         // The book's progress feedback, in the neutral toast every long Service
         // step already speaks in: the download, the read, and the checksum run

@@ -129,7 +129,7 @@ impl App {
                 "Take failed: the peer connection was lost".to_string(),
                 ToastSeverity::Error,
             );
-            Self::drop_probe_link(probe_link);
+            self.drop_probe_link(probe_link);
             return true;
         }
         self.send_queue_take_copy(target, probe_link);
@@ -147,7 +147,7 @@ impl App {
         source_link: Option<QueueTransferProbeLink>,
     ) {
         if !self.queue_take_target_link_present() {
-            Self::drop_probe_link(source_link);
+            self.drop_probe_link(source_link);
             self.flash(
                 "Take failed: the local Owner connection was lost".to_string(),
                 ToastSeverity::Error,
@@ -157,12 +157,12 @@ impl App {
         let Some(read) = self.queue_take_source_read(source_link.as_ref()) else {
             // A stale F3 row (design D2): the Client sends nothing, changes
             // nothing, and reports that nothing plays on the source.
-            Self::drop_probe_link(source_link);
+            self.drop_probe_link(source_link);
             self.flash_nothing_plays_on_the_peer();
             return;
         };
         let Some((start_slot, start_idx, position_secs)) = read.start() else {
-            Self::drop_probe_link(source_link);
+            self.drop_probe_link(source_link);
             self.flash_nothing_plays_on_the_peer();
             return;
         };
@@ -192,7 +192,7 @@ impl App {
             // The answered-edit bound reported the rejection or the timeout
             // (design D2 failure): the pending transfer fails and the source
             // keeps playing.
-            Self::drop_probe_link(source_link);
+            self.drop_probe_link(source_link);
             self.fail_pending_queue_transfer(
                 "Take failed: the local Owner did not take the queue copy".to_string(),
             );

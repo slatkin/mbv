@@ -153,12 +153,14 @@ impl App {
         }
     }
 
+    #[must_use]
     pub fn navigation_idle(&self) -> bool {
         self.last_nav_at.elapsed() >= NAV_IDLE_DELAY
     }
 
     pub fn stamp_navigation(&mut self) {
         self.last_nav_at = Instant::now();
+        self.navigation_idle_reported = false;
     }
 
     pub fn fetch_list_card_image_when_idle(

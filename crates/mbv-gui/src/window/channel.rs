@@ -6,7 +6,6 @@
 //! into the tree directly so that it lands before the frame that resolves at
 //! the new size (`window::layout::ViewportSize`, D9).
 
-use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 use dioxus_native::prelude::Callback;
@@ -23,7 +22,7 @@ use crate::bridge::library::GuiLibraryCommand;
 use crate::bridge::playlists::GuiPlaylistsCommand;
 use crate::bridge::sections::GuiSectionBatch;
 use crate::bridge::settings::GuiSettingsCommand;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender};
 use crate::gui_core::{GuiPinCommand, GuiReaderCommand, GuiSnapcastCommand};
 use crate::window::clock::TimerId;
 use crate::window::net::ArtEvent;
@@ -114,14 +113,14 @@ impl EventSlot {
 /// input logs its drop, as a full channel does.
 #[derive(Clone, Debug)]
 pub struct CoreLink {
-    core: Sender<CoreInput>,
+    core: CoreInputSender,
 }
 
 impl CoreLink {
-    /// A link over `core`, the [`crate::core_thread::spawn`] handle's input
-    /// sender.
+    /// A link over `core`, the input sender the core thread's attach outcome
+    /// carries.
     #[must_use]
-    pub fn new(core: Sender<CoreInput>) -> Self {
+    pub fn new(core: CoreInputSender) -> Self {
         Self { core }
     }
 
@@ -252,7 +251,7 @@ impl CoreLink {
         );
     }
 
-    /// Push one input into the core channel (D4).
+    /// Push one input into the core thread's queue (D4).
     fn push(&self, input: CoreInput, command: &'static str) {
         if self.core.send(input).is_err() {
             tracing::warn!(

@@ -3712,6 +3712,7 @@ dependencies = [
  "mbv-opds",
  "mbv-queue",
  "mbv-remote-player",
+ "mbv-snapcast",
  "mbv-subsonic",
  "mbv-surfaces",
  "mbv-text",

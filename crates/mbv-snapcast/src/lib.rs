@@ -7,6 +7,7 @@
 //! `mbv-net`.
 
 mod coalesce;
+mod display;
 mod dto;
 mod endpoint;
 mod error;
@@ -18,6 +19,7 @@ mod state;
 mod worker;
 
 pub use coalesce::Coalesced;
+pub use display::{client_label, group_label, stream_controls, stream_text};
 #[doc(inline)]
 pub use dto::{
     SnapGroup, SnapHost, SnapServer, SnapStream, SnapVolume, Snapclient, SnapclientConfig,

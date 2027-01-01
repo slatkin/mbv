@@ -34,6 +34,8 @@ mod daemon_bootstrap;
 #[cfg(test)]
 mod emby_layout;
 #[cfg(test)]
+mod emby_socket_tag;
+#[cfg(test)]
 mod feeds;
 #[cfg(test)]
 mod filesystem_browse;
@@ -69,6 +71,8 @@ mod opds_setup;
 mod opds_startup;
 #[cfg(test)]
 mod output_handoff;
+#[cfg(test)]
+mod owner_link_inbox;
 #[cfg(test)]
 mod peer_hand_off;
 #[cfg(test)]

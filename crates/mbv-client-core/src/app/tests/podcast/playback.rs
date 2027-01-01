@@ -18,10 +18,10 @@ use rstest::{fixture, rstest};
 #[fixture]
 fn make_socket_merge_ready_app() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
     let mut app = super::podcast::audiobookshelf_app();
-    let (remote, player_rx, cmd_rx) =
+    let (remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_answered_queue_ops_with_command_rx(Vec::new(), 0);
     app.player = mbv_player::PlayerProxy::from_remote(remote, false);
-    app.player_rx = player_rx;
+    app.player_link = LinkId::fresh();
     app.audiobookshelf_socket_generation = Some(app.audiobookshelf_runtime.generation());
     app.audiobookshelf_browse[0].set_episode_progress(
         "show-a".into(),

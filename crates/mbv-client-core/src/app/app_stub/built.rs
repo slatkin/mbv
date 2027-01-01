@@ -7,6 +7,7 @@
 //! step, and the Settings overlay step). The rest is the test and `test`-build
 //! stubs.
 
+use crate::app::inbox::LinkId;
 use std::sync::{Arc, Mutex};
 
 use super::super::{App, AppInit, QueueView};
@@ -37,11 +38,11 @@ pub fn make_built_app() -> App {
 #[cfg(any(test, feature = "test"))]
 fn make_built_app_ungated() -> App {
     let empty: Vec<mbv_emby_model::EmbyItem> = Vec::new();
-    let (remote, player_rx) = mbv_remote_player::RemotePlayer::stub(empty, 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(empty, 0);
     remote.update_status(|status| status.volume_max = 100);
     built_app(
         mbv_player::PlayerProxy::from_remote(remote, false),
-        player_rx,
+        LinkId::fresh(),
     )
 }
 
@@ -50,10 +51,10 @@ fn make_built_app_ungated() -> App {
 #[cfg(not(any(test, feature = "test")))]
 fn make_built_app_ungated() -> App {
     let empty: Vec<mbv_emby_model::EmbyItem> = Vec::new();
-    let (remote, player_rx) = mbv_remote_player::RemotePlayer::stub_for_parked_app(&empty, 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub_for_parked_app(&empty, 0);
     built_app(
         mbv_player::PlayerProxy::from_remote(remote, false),
-        player_rx,
+        LinkId::fresh(),
     )
 }
 
@@ -76,14 +77,8 @@ fn apply_handoff_defaults(mut app: App) -> App {
 /// The `App::build` construction over `player` and its event channel: the
 /// shared half of every stub that needs its own player wiring (a command
 /// channel of its own, say).
-pub(in crate::app) fn built_app(
-    player: mbv_player::PlayerProxy,
-    player_rx: std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-) -> App {
-    let (_, ws_rx) = std::sync::mpsc::channel();
-    let (_, transport_rx) = std::sync::mpsc::channel();
-    let (card_image_tx, card_image_rx) = std::sync::mpsc::channel();
-    let channels = crate::app::state::runtime_channels::RuntimeChannels::new();
+pub(in crate::app) fn built_app(player: mbv_player::PlayerProxy, player_link: LinkId) -> App {
+    let inbox = crate::app::inbox::AppInbox::new();
 
     let config = crate::app::config::Config::default();
 
@@ -101,14 +96,10 @@ pub(in crate::app) fn built_app(
             true,
         ),
         player,
-        player_rx,
-        ws_rx,
-        transport_rx,
+        player_link,
+        ws_tag: 0,
         ws_send_tx: None,
-        audiobookshelf_socket_rx: {
-            let (_, rx) = std::sync::mpsc::channel();
-            rx
-        },
+        audiobookshelf_socket_tag: 0,
         audiobookshelf_socket_tx: None,
         audiobookshelf_socket_generation: None,
         local_view: QueueView::default(),
@@ -124,9 +115,7 @@ pub(in crate::app) fn built_app(
         image_cache_size: 50,
         image_decode: mbv_images::ImageDecode::Pixels,
         visualizer_glyph: crate::app::config::DEFAULT_VISUALIZER_GLYPH.into(),
-        card_image_tx,
-        card_image_rx,
-        channels,
+        inbox,
         idle_feed: None,
     })
 }

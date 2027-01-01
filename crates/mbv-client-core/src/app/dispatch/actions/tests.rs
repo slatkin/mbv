@@ -3,6 +3,7 @@ use crate::app::LibEvent;
 use crate::app::dispatch::library::browse::{
     build_album_index_with, recursive_album_search_eligible,
 };
+use crate::app::inbox::LinkId;
 use crate::app::tests::make_app_stub;
 use mbv_emby_model::test_support::make_item;
 use mbv_ui_model::browse::{AlbumIndexState, AlbumPathPart, BrowseLevel};
@@ -23,13 +24,12 @@ fn folder(id: &str, name: &str) -> EmbyItem {
 /// is observable.
 fn remote_playback_app() -> (App, std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
     let config = crate::app::config::Config::default();
-    let (remote, player_rx, cmd_rx) =
-        mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
+    let (remote, _, cmd_rx) = mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
     (
         App::new_remote_with_config(
             mbv_emby::EmbyClient::new(config.clone()),
             remote,
-            player_rx,
+            LinkId::fresh(),
             &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
             config,
         ),

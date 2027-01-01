@@ -9,7 +9,7 @@
 
 use std::sync::mpsc::Receiver;
 
-use mbv_client_core::{ClientTickHost, stub_app_with_queue_and_cmd_rx};
+use mbv_client_core::stub_app_with_queue_and_cmd_rx;
 use mbv_ctrl::CtrlCmd;
 use mbv_gui::bridge::library::GuiLibraryCommand;
 use mbv_gui::core_thread::CoreInput;

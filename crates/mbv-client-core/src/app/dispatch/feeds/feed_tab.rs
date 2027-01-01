@@ -10,6 +10,7 @@ use std::collections::HashMap;
 impl App {
     /// Whether feed subscriptions are configured and the Feeds tab should
     /// be visible.
+    #[must_use]
     pub fn has_feeds_subscriptions(&self) -> bool {
         !self.feed_tab.subscriptions.is_empty()
     }
@@ -18,6 +19,7 @@ impl App {
     /// subscriptions exist. Every library section in [`Self::tab_sections`]
     /// (including readable Filesystem folders, change `add-filesystem-service`,
     /// design D4) and the OPDS Books tab sit before Feeds.
+    #[must_use]
     pub fn feeds_tab_pos(&self) -> Option<usize> {
         let libraries: usize = self.tab_sections().iter().map(|(_, count)| count).sum();
         self.tab_tail().feeds_position(libraries)
@@ -44,15 +46,14 @@ impl App {
         }
     }
 
-    /// Drain completed background fetch results from the channel.
+    /// Drain completed background fetch results from the App inbox. A result
+    /// tagged with an earlier fetch generation is ignored and changes nothing.
     pub(crate) fn drain_feed_tab_results(&mut self) -> bool {
         let mut had_events = false;
-        // Take the receiver once; we'll put it back after draining.
-        let Some(rx) = self.feed_tab.refresh_rx.take() else {
-            return false;
-        };
-        // Drain all available results.
-        while let Ok(result) = rx.try_recv() {
+        while let Some((tag, result)) = self.inbox.next_feed_tab() {
+            if tag != self.feed_tab.fetch_generation {
+                continue;
+            }
             had_events = true;
             let feed_id = result.feed_id;
             let idx = result.subscription_index;
@@ -84,8 +85,6 @@ impl App {
             // spawned request has produced a result.
             self.feed_tab.pending_results = self.feed_tab.pending_results.saturating_sub(1);
         }
-        // Re-insert the receiver so future results can arrive.
-        self.feed_tab.refresh_rx = Some(rx);
 
         self.feed_tab.loading = self.feed_tab.pending_results > 0;
 
@@ -148,19 +147,23 @@ impl App {
         }
         self.feed_tab.loading = true;
         self.feed_tab.pending_results = self.feed_tab.subscriptions.len();
-        let tx = self.feed_tab.refresh_tx.clone();
+        let tag = self.feed_tab.fetch_generation;
+        let sender = self.inbox.feed_tab_sender();
         for (idx, sub) in self.feed_tab.subscriptions.iter().enumerate() {
             let url = sub.url.clone();
             let feed_id = url.clone();
-            let tx = tx.clone();
+            let sender = sender.clone();
             let kind = sub.kind;
             std::thread::spawn(move || {
                 let result = fetch_and_parse_entries(&url, kind, &feed_id);
-                let _ = tx.send(FeedTabRefreshResult {
-                    feed_id,
-                    subscription_index: idx,
-                    entries: result.map_err(mbv_ui_model::UiModelError::operation_source),
-                });
+                let _ = sender.send((
+                    tag,
+                    FeedTabRefreshResult {
+                        feed_id,
+                        subscription_index: idx,
+                        entries: result.map_err(mbv_ui_model::UiModelError::operation_source),
+                    },
+                ));
             });
         }
     }

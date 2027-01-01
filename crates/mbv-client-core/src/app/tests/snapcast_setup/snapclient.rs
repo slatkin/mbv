@@ -31,13 +31,10 @@ fn a_save_submits_the_forms_snapclient_fields() {
         setup.snapclient_mixer = Some(mbv_config::Mixer::Software);
     };
     let (submitted_tx, submitted_rx) = std::sync::mpsc::channel();
-    app.snapcast_setup_validation = Box::new(move |request| {
+    app.snapcast_setup_validation = Box::new(move |request, _guard| {
         submitted_tx
             .send(request.snapclient)
             .expect("the test holds the submitted-values receiver");
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
     });
     app.submit_snapcast_setup(&with_snapclient(
         fields(

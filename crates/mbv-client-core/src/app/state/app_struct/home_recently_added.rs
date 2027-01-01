@@ -122,6 +122,7 @@ impl App {
     /// from `all_entries`, filtered to the same 14-day cutoff, with the
     /// subscription name resolved here. A merged row without a valid
     /// date has no age branch, so it can never appear.
+    #[must_use]
     pub fn home_recent_rows(&self, now_secs: u64) -> Vec<mbv_ui_model::home_latest::HomeRecentRow> {
         use mbv_ui_model::home_latest::{HomeRecentRow, is_home_recent, provider_timestamp_secs};
         use std::cmp::Reverse;
@@ -157,6 +158,7 @@ impl App {
         rows
     }
 
+    #[must_use]
     pub fn home_stable_target(
         &self,
         target: &mbv_ui_model::targets::HomeItemTarget,

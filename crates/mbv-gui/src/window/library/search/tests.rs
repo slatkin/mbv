@@ -5,7 +5,7 @@
 //! creates the store over a recording clock and core link, so no test opens a
 //! window or sleeps, and no IPC runs.
 
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use blitz_dom::Document as _;
@@ -20,7 +20,7 @@ use crate::bridge::frame::list::{
     GuiListRowFrame, GuiListShape, GuiRowActionsFrame, GuiRowCellsFrame, GuiRowKey, GuiRowRole,
 };
 use crate::bridge::keys::{DomKey, DomModifiers};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::keys::route_search_hold_key;
@@ -37,12 +37,7 @@ type Scenario = std::rc::Rc<dyn Fn(&LibraryState, &RecordingClock, &Facts)>;
 /// The root: creates the store over the recording clock once and runs the
 /// scenario in one effect.
 fn harness(
-    (tx, facts, clock, scenario): (
-        mpsc::Sender<CoreInput>,
-        Facts,
-        Arc<RecordingClock>,
-        Scenario,
-    ),
+    (tx, facts, clock, scenario): (CoreInputSender, Facts, Arc<RecordingClock>, Scenario),
 ) -> Element {
     let state = use_hook(|| {
         // The playhead position the Search state reads: none — the tests hold
@@ -69,8 +64,8 @@ fn harness(
 /// document goes idle.
 fn run(
     scenario: impl Fn(&LibraryState, &RecordingClock, &Facts) + 'static,
-) -> (Vec<String>, mpsc::Receiver<CoreInput>, Arc<RecordingClock>) {
-    let (tx, rx) = mpsc::channel::<CoreInput>();
+) -> (Vec<String>, TestInputReceiver, Arc<RecordingClock>) {
+    let (tx, rx) = test_input_channel();
     let facts: Facts = Arc::new(Mutex::new(Vec::new()));
     let clock = Arc::new(RecordingClock::new());
     let mut doc = DioxusDocument::new(
@@ -106,7 +101,7 @@ fn poll_until_idle(doc: &mut DioxusDocument) {
 }
 
 /// The Library commands the scenario sent, as the core thread receives them.
-fn commands(rx: &mpsc::Receiver<CoreInput>) -> Vec<crate::gui_core::GuiLibraryCommand> {
+fn commands(rx: &TestInputReceiver) -> Vec<crate::gui_core::GuiLibraryCommand> {
     let mut commands = Vec::new();
     while let Ok(input) = rx.try_recv() {
         if let CoreInput::Library(command) = input {

@@ -5,7 +5,9 @@ mod opds;
 mod snapcast;
 mod subsonic;
 
-pub use self::audiobookshelf::{AudiobookshelfCatalogOutcome, start_audiobookshelf_shelves};
+pub(in crate::app) use self::audiobookshelf::{
+    AudiobookshelfCatalogOutcome, start_audiobookshelf_shelves,
+};
 pub use self::emby::Completion;
 pub use self::snapcast::SnapcastValidatedCandidate;
 
@@ -24,7 +26,7 @@ pub(in crate::app) use self::emby::{
     start_saved_credential_setup, start_setup, startup_status,
 };
 pub(in crate::app) use self::filesystem::{
-    FilesystemFolderCompletion, FilesystemFolderReceiver, start_filesystem_folder_read,
+    FilesystemFolderCompletion, start_filesystem_folder_read,
 };
 pub(in crate::app) use self::opds::{
     OpdsSetupRequest, OpdsStartupCompletion, OpdsValidatedCandidate, classify_opds_failure,

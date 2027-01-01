@@ -14,8 +14,9 @@ GUI edge; `docs/architecture/gui-client.md` is the full behaviour guide.
   event loop ends.
 - `src/core_thread.rs` — the one dedicated, synchronous thread. It loads the
   configuration, runs the Owner attach campaign (`src/attach.rs`) and sends
-  that outcome to `main`, then runs `ClientCore::tick` in a loop over a
-  `GuiCore { app, gui }`.
+  that outcome to `main`, then runs `CoreThread::step` in a loop over a
+  `GuiCore { app, gui }`. A step waits for an event, an input, or the App's
+  next deadline, so an idle window wakes no times at all.
 - `src/gui_core.rs` + `src/gui_core/` — `GuiCore` and every GUI-only module:
   the Library panel, the Settings screen, the Playlists screen,
   `GuiClientState`, and the GUI routing entry (`gui_core::input`).
@@ -164,11 +165,12 @@ handshake refuses an Owner with an incompatible ctrl protocol version.
 
 ## Sections and layout
 
-- The core sends at most one `WindowEvent::Batch` per tick that changed state,
+- The core sends at most one `WindowEvent::Batch` per step that changed state,
   through `SectionLedger::collect`. A section is present only when its value
   differs from the one the window holds; an omitted section leaves the
   window's value alone. A gated section builds only while a mark names it, so a
-  new drain that changes a gated source needs its mark row or mark source.
+  new event origin or a new drain that changes a gated source needs its row in
+  `marks_for_origin`.
 - Lists are destination-neutral. The core mints `GuiListId` and `GuiRowKey` and
   sends `GuiListFrame` and `GuiHeroFrame`; the window answers with
   `GuiListIntent`/`GuiHeroIntent` acts that the core's projection `resolve`

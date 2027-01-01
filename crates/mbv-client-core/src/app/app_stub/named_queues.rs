@@ -6,6 +6,9 @@
 //! test that builds it, and they compile under the `test` feature so a
 //! dependent Client's `test` build reaches them.
 
+use crate::app::inbox::LinkId;
+#[cfg(any(test, feature = "test"))]
+use crate::app::state::link_events::LinkEventSender;
 use std::sync::mpsc;
 
 use crate::app::App;
@@ -78,7 +81,7 @@ pub fn resting_snapshot(items: &[EmbyItem]) -> UnifiedQueueStateData {
 #[cfg(any(test, feature = "test"))]
 #[must_use]
 pub fn app_with_adopted_named_queues() -> (App, mpsc::Receiver<mbv_ctrl::CtrlCmd>) {
-    let (remote, player_rx, cmd_rx) =
+    let (remote, _, cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_answered_queue_ops_with_command_rx(make_items(3), 0);
     let config = crate::app::config::Config {
         stay_alive: true,
@@ -87,7 +90,7 @@ pub fn app_with_adopted_named_queues() -> (App, mpsc::Receiver<mbv_ctrl::CtrlCmd
     let mut app = App::new_remote_with_config(
         mbv_emby::EmbyClient::new(config.clone()),
         remote,
-        player_rx,
+        LinkId::fresh(),
         &mbv_remote_player::DaemonEndpoint::Local,
         config,
     );
@@ -101,10 +104,9 @@ pub fn app_with_adopted_named_queues() -> (App, mpsc::Receiver<mbv_ctrl::CtrlCmd
 /// Replace the Local link's event receiver with an injected one, so a test can
 /// answer the Client's own queue op; keep the sender alive to deliver it.
 #[cfg(any(test, feature = "test"))]
-pub fn inject_local_events(app: &mut App) -> mpsc::Sender<PlayerEvent> {
-    let (tx, rx) = mpsc::channel();
-    app.set_active_player_events_for_test(rx);
-    tx
+pub fn inject_local_events(app: &mut App) -> LinkEventSender {
+    let (active, _home) = app.link_senders_for_test();
+    active
 }
 
 /// The answer to the Client's own queue op `op`, carrying `data`.
@@ -147,12 +149,12 @@ pub fn app_with_connected_peer() -> (
     app.set_client_capabilities(transport_client_capabilities());
     app.adopt_named_queue_list(named_queue_list(), current());
 
-    let (peer, peer_rx, peer_cmd_rx) =
+    let (peer, _, peer_cmd_rx) =
         mbv_remote_player::RemotePlayer::stub_with_command_rx(make_items(2), 1);
     app.attach_direct_remote_for_test(
         "peer-host",
         peer,
-        peer_rx,
+        LinkId::fresh(),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
     );
     app.edit_player_status_for_test(|status| status.position_ticks = PEER_POSITION);

@@ -11,10 +11,10 @@
 //! window opens, nothing sleeps, and the acts land in a channel, never in a
 //! core.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_dom::UserAgentStylesheet;
@@ -29,7 +29,7 @@ use crate::bridge::frame::list::{
     GuiRowRole,
 };
 use crate::bridge::intent::GuiListAct;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::components::gesture::DragGesture;
@@ -140,7 +140,7 @@ struct ListProps {
     frame: GuiListFrame,
     drag: bool,
     handles: Rc<RefCell<Option<(DragGesture, ListDragSession)>>>,
-    core: mpsc::Sender<CoreInput>,
+    core: CoreInputSender,
 }
 
 /// The mounted list: the contexts a Library list reads — its list states, the
@@ -172,13 +172,13 @@ struct PaintedList {
     doc: DioxusDocument,
     gesture: DragGesture,
     session: ListDragSession,
-    core: mpsc::Receiver<CoreInput>,
+    core: TestInputReceiver,
 }
 
 /// The mounted list, laid out with its scroller measured.
 fn painted_list(drag: bool) -> PaintedList {
     let handles = Rc::new(RefCell::new(None));
-    let (core, received) = mpsc::channel();
+    let (core, received) = test_input_channel();
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(
             list_app,

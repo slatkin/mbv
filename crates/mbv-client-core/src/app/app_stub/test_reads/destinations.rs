@@ -7,6 +7,7 @@
 //! lives in its own child module so `home.rs` stays within its line ceiling.
 
 use super::super::App;
+use crate::app::inbox::LinkId;
 
 impl App {
     /// Connect `client` as the Emby client, as a completed Service setup
@@ -138,14 +139,14 @@ impl App {
         &mut self,
         admitted: bool,
     ) -> std::sync::mpsc::Receiver<mbv_ctrl::CtrlCmd> {
-        let (mut remote, player_rx, command_rx) =
+        let (mut remote, _, command_rx) =
             mbv_remote_player::RemotePlayer::stub_with_command_rx(Vec::new(), 0);
         let mut compatibility = mbv_ctrl::CtrlCompatibility::current();
         compatibility.set(mbv_ctrl::CTRL_CAP_FILESYSTEM_QUEUE, admitted);
         remote.set_ctrl_compatibility_for_test(compatibility);
         let always_play_next = self.player.always_play_next;
         self.player = mbv_player::PlayerProxy::from_remote(remote, always_play_next);
-        self.player_rx = player_rx;
+        self.player_link = LinkId::fresh();
         while command_rx.try_recv().is_ok() {}
         command_rx
     }

@@ -6,6 +6,7 @@ use super::{
     App, EmbyItem, PlaylistMutation, QueueItem, QueueLink, QueueTarget, SessionEvent,
     ToastSeverity, is_playable, queue_op::QueueOpEdit,
 };
+use crate::app::inbox::FamilySender;
 use crate::app::state::queue_owner::QueueOrigin;
 use mbv_emby::EmbyClient;
 
@@ -65,7 +66,7 @@ impl App {
         let Some(mutation) = state.active.as_mut() else {
             return;
         };
-        let tx = self.channels.sessions_tx.clone();
+        let tx = self.inbox.sessions_sender();
         let playlist_id = playlist_id.to_string();
         let mutation_id = mutation.mutation_id();
         let ids: Vec<String> = self
@@ -260,7 +261,7 @@ impl App {
 /// report its completion through `tx`.
 fn spawn_playlist_save(
     client: EmbyClient,
-    tx: std::sync::mpsc::Sender<SessionEvent>,
+    tx: FamilySender<SessionEvent>,
     mutation_id: u64,
     playlist_id: String,
     origin: QueueOrigin,
@@ -283,7 +284,7 @@ fn spawn_playlist_save(
 /// and report its completion through `tx`.
 fn spawn_playlist_create(
     client: EmbyClient,
-    tx: std::sync::mpsc::Sender<SessionEvent>,
+    tx: FamilySender<SessionEvent>,
     mutation_id: u64,
     name: String,
     coordinator_key: String,
@@ -308,7 +309,7 @@ fn spawn_playlist_create(
 /// playlist mutation and report its completion through `tx`.
 fn spawn_playlist_replace(
     client: EmbyClient,
-    tx: std::sync::mpsc::Sender<SessionEvent>,
+    tx: FamilySender<SessionEvent>,
     mutation_id: u64,
     playlist_id: String,
     name: String,

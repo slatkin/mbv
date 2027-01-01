@@ -19,12 +19,14 @@
 //! flashes.
 
 use mbv_core::service_runtime::ServiceState;
-use mbv_snapcast::{Inbound, Notification, RpcId, SnapGroup, SnapServer, SnapcastEvent};
+use mbv_snapcast::{
+    Inbound, Notification, RpcId, SnapGroup, SnapServer, SnapcastEvent, client_label,
+};
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::snapcast_intents::snapcast_slider_key;
-use crate::app::snapcast_view::client_label;
+use crate::app::inbox::AppEvent;
 
 impl App {
     /// Start the Snapcast worker for one server endpoint and record the
@@ -33,14 +35,19 @@ impl App {
     /// every event carrying that token.
     pub(in crate::app) fn start_snapcast_worker(&mut self, setup: &mbv_config::SnapcastSetup) {
         let tag = self.snapcast_runtime.record_worker_start();
+        let sender = self.inbox.sender();
         self.snapcast_runtime.sender = Some(mbv_snapcast::start(
             crate::app::dispatch::session::snapcast_setup_input::endpoint(
                 &setup.host,
                 setup.port,
                 setup.tls.as_ref(),
             ),
-            tag,
-            self.snapcast_runtime.event_tx.clone(),
+            move |event| {
+                sender.send(AppEvent::Snapcast {
+                    tag,
+                    event: Box::new(event),
+                })
+            },
         ));
     }
 

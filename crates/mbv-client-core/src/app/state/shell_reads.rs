@@ -256,25 +256,15 @@ impl App {
             .map_or(&[], Vec::as_slice)
     }
 
-    /// The next queued library event, waiting until one arrives: the
-    /// blocking form a test uses to read a fetch's own completion. The
-    /// shell's drains take [`Self::try_recv_lib_event`] instead, so this
-    /// read compiles only for the tests (`split-tui-gui-clients` design
-    /// D4b rule 5).
-    #[cfg(any(test, feature = "test"))]
-    pub fn recv_lib_event(&self) -> Option<crate::app::LibEvent> {
-        self.channels.lib_rx.recv().ok()
-    }
-
     /// The next queued library event, waiting at most `bound`: the bounded
     /// form a test uses, so a broken fetch fails the test instead of hanging
     /// it.
     #[cfg(any(test, feature = "test"))]
     pub fn recv_lib_event_within_for_test(
-        &self,
+        &mut self,
         bound: std::time::Duration,
     ) -> Option<crate::app::LibEvent> {
-        self.channels.lib_rx.recv_timeout(bound).ok()
+        self.inbox.recv_library_within(bound)
     }
 
     /// Whether the active tab shows the Feeds destination.
@@ -283,24 +273,15 @@ impl App {
         self.tab.is_feeds()
     }
 
-    /// A clone of the library-event sender, for a worker the shell starts.
-    ///
-    /// The shell's drains take the receivers through the `try_recv_*`
-    /// methods below.
-    #[must_use]
-    pub fn lib_event_sender(&self) -> std::sync::mpsc::Sender<crate::app::LibEvent> {
-        self.channels.lib_tx.clone()
-    }
-
     /// The next queued library event, or `None` when the queue is empty.
-    pub fn try_recv_lib_event(&self) -> Option<crate::app::LibEvent> {
-        self.channels.lib_rx.try_recv().ok()
+    pub fn try_recv_lib_event(&mut self) -> Option<crate::app::LibEvent> {
+        self.inbox.next_library()
     }
 
     /// The next queued Search result, or `None` when the queue is empty: one
     /// Service's answer to one Global Search query, whoever asked it.
-    pub fn try_recv_search_result(&self) -> Option<GlobalSearchResponse> {
-        self.channels.search_rx.try_recv().ok()
+    pub fn try_recv_search_result(&mut self) -> Option<GlobalSearchResponse> {
+        self.inbox.next_search()
     }
 
     /// The merged Emby and Cast panel target list.

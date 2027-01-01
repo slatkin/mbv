@@ -9,6 +9,7 @@
 
 use std::sync::mpsc;
 
+use mbv_client_core::LinkEventSender;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::{
     App, AppCommand, LocalPlaybackTarget, PlaybackIntent, WindowVideoCoreRequest,
@@ -65,11 +66,7 @@ fn running_video(muted: bool, generation: u64) -> mbv_ctrl::UnifiedQueueStateDat
 
 /// Deliver one Owner report through the injected local link, as the drain sees
 /// it.
-fn report_status(
-    app: &mut App,
-    events: &mpsc::Sender<PlayerEvent>,
-    state: mbv_ctrl::UnifiedQueueStateData,
-) {
+fn report_status(app: &mut App, events: &LinkEventSender, state: mbv_ctrl::UnifiedQueueStateData) {
     events
         .send(PlayerEvent::UnifiedQueueUpdated(Box::new(state)))
         .expect("the fixture's event channel is open");
@@ -100,7 +97,7 @@ fn an_owner_that_takes_a_switch_moves_the_route_once() {
     app.set_window_video_route_offer(true);
 
     app.toggle_video_in_window();
-    app.run_periodic_maintenance();
+    app.run_due_deadlines(std::time::Instant::now());
 
     assert!(matches!(
         cmd_rx.try_recv(),
@@ -140,7 +137,7 @@ fn an_owner_without_the_route_capability_is_sent_nothing() {
     app.set_window_video_route_offer(true);
 
     app.toggle_video_in_window();
-    app.run_periodic_maintenance();
+    app.run_due_deadlines(std::time::Instant::now());
 
     assert!(app.video_in_window());
     assert!(!app.window_video_route_available());
@@ -169,7 +166,7 @@ fn a_window_without_the_route_is_sent_no_no_op_switch() {
     let (mut app, cmd_rx) = app_attached_to_owner(true, true);
 
     app.toggle_video_in_window();
-    app.run_periodic_maintenance();
+    app.run_due_deadlines(std::time::Instant::now());
 
     assert!(app.video_in_window());
     assert!(!app.window_video_route_available());
@@ -269,7 +266,7 @@ fn a_withdrawn_core_request_stops_the_window_route() {
 
 /// Deliver the Owner's request that this window host run `run`'s core, and let
 /// the Client core store it.
-fn request_core(app: &mut App, events: &mpsc::Sender<PlayerEvent>, run: u64) {
+fn request_core(app: &mut App, events: &LinkEventSender, run: u64) {
     events
         .send(PlayerEvent::WindowVideoCoreRequest {
             run,

@@ -258,7 +258,7 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub fn complete_card_image_for_test(&self, key: &str, img: &image::DynamicImage) {
         let source = crate::app::app_stub::test_source(img);
-        let _ = self.images.card_image_tx().send((
+        let _ = self.inbox.card_image_sender().send((
             key.to_string(),
             mbv_images::ImageFetchOutcome::Image { img: None, source },
         ));
@@ -406,7 +406,7 @@ impl App {
     pub fn queue_home_recently_added_for_test(&mut self, items: Vec<mbv_queue::QueueItem>) {
         use crate::app::{LibEvent, ModelContentEvent};
 
-        let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+        let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
             ModelContentEvent::HomeRecentlyAddedFetched {
                 source: crate::app::state::playback::DestinationLatestSource::Audiobookshelf(
                     "pod-lib".to_string(),
@@ -427,7 +427,7 @@ impl App {
     pub fn queue_home_content_refreshed_for_test(&mut self, items: Vec<mbv_emby_model::EmbyItem>) {
         use crate::app::{LibEvent, ModelContentEvent};
 
-        let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+        let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
             ModelContentEvent::HomeContentRefreshed(Box::new(
                 crate::app::state::playback::HomeContent {
                     continue_items: items,
@@ -444,7 +444,7 @@ impl App {
     pub fn queue_home_content_cleared_for_test(&mut self) {
         use crate::app::{LibEvent, ModelContentEvent};
 
-        let _ = self.channels.lib_tx.send(LibEvent::ModelContent(
+        let _ = self.inbox.library_sender().send(LibEvent::ModelContent(
             ModelContentEvent::HomeContentCleared,
         ));
     }
@@ -462,11 +462,7 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     #[must_use]
     pub fn drain_lib_event_blocking_for_test(&mut self, bound: std::time::Duration) -> bool {
-        let Ok(event) = self.channels.lib_rx.recv_timeout(bound) else {
-            return false;
-        };
-        let _ = self.channels.lib_tx.send(event);
-        true
+        self.inbox.wait_library_within(bound)
     }
 
     /// Take one library event off the lib channel within `bound`, leaving the
@@ -478,7 +474,7 @@ impl App {
         &mut self,
         bound: std::time::Duration,
     ) -> Option<crate::app::LibEvent> {
-        self.channels.lib_rx.recv_timeout(bound).ok()
+        self.inbox.recv_library_within(bound)
     }
 
     /// The ids of the Home `Recently added` rows the App stores, over the
@@ -511,5 +507,11 @@ impl App {
     #[must_use]
     pub fn cast_discovery_starts_for_test(&self) -> usize {
         self.cast_discovery_starts
+    }
+
+    /// How many Sessions loads this `App` started.
+    #[must_use]
+    pub fn sessions_load_starts_for_test(&self) -> usize {
+        self.sessions_load_starts
     }
 }

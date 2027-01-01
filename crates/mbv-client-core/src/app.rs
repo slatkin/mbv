@@ -6,7 +6,6 @@ mod app_stub;
 /// too.
 pub use self::app_stub::handoff_app;
 
-mod client_core;
 mod client_drains;
 pub mod config;
 pub mod dispatch;
@@ -53,6 +52,8 @@ pub use self::app_stub::{
     stub_app_with_unsaved_queue,
 };
 mod image_cache;
+mod inbox;
+pub use self::inbox::{AppEventSender, DeadlineReport, EventOrigin, EventReport, LinkId};
 mod infra;
 pub mod input;
 pub(crate) mod music;
@@ -64,22 +65,16 @@ mod queue_footer_projection;
 pub mod queue_playback_projection;
 mod queue_summary_projection;
 mod queue_surface;
-mod snapcast_view;
 pub mod state;
 mod status_bar_projection;
 mod version_rows;
-mod waking_relay;
 
-pub use self::client_core::{
-    CLIENT_IDLE_CADENCE, ClientCore, ClientTickHost, ClientWaker, TickOutcome, WorkspaceRelayout,
-};
 pub use self::client_drains::{
     ClientLifecycle, HomeEventDrain, PlayerEventDrain, StartupWorkerDrain,
 };
 pub use self::dispatch::action::{
     AppCommand, Command, NavigationIntent, PanelIntent, PlaybackIntent, ShellCommand, VisualIntent,
 };
-pub use self::dispatch::library::stores::drain_lib_event_through;
 pub use self::dispatch::session::snapcast_intents::SnapcastMoveTarget;
 pub use self::infra::image_fetch::CardImageDrain;
 pub use self::infra::open_url::open_url;
@@ -99,7 +94,6 @@ pub use self::queue_playback_projection::{
 };
 pub use self::queue_summary_projection::{QueueEndOffsets, QueueSummaryProjection};
 pub use self::queue_surface::QueueSurfaceProjection;
-pub use self::snapcast_view::{SnapClientView, SnapGroupView, SnapStreamView, SnapcastView};
 pub use self::state::app_struct::App;
 pub use self::state::audio_output::AudioOutputAvailability;
 pub use self::state::focus_window::WindowFocusRequest;
@@ -109,7 +103,6 @@ pub use self::state::playback::{HomeContent, PlayOrigin};
 pub use self::state::window_video::WindowVideoCoreRequest;
 pub(in crate::app) use self::state::window_video::WindowVideoState;
 pub use self::status_bar_projection::StatusBarProjection;
-pub(in crate::app) use self::waking_relay::spawn_waking_relay;
 /// The stream control one `App::snapcast_stream_control` request carries: a
 /// Client names it through this re-export, as it names the intent method.
 pub use mbv_snapcast::StreamControlCommand;

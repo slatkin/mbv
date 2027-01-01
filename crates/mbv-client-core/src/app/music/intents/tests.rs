@@ -38,15 +38,13 @@ static CONNECTED_ENDPOINTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::ne
 /// owner.
 fn record_route_connect(
     endpoint: &mbv_remote_player::DaemonEndpoint,
-) -> (
-    mbv_remote_player::RemotePlayer,
-    std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-) {
+) -> mbv_remote_player::RemotePlayer {
     CONNECTED_ENDPOINTS
         .lock()
         .unwrap()
         .push(endpoint.to_string());
-    mbv_remote_player::RemotePlayer::stub(Vec::new(), 0)
+    let (remote, _rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    remote
 }
 
 /// A stub App whose Owner records the queue ops it receives, over two Music

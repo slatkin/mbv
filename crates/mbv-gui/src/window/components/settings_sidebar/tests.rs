@@ -6,9 +6,9 @@
 //! (a headless document cannot fire a DOM click). The core channel is a mock
 //! pair; no test opens a window, sleeps, or reaches the core.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blitz_dom::Document as _;
 use dioxus_native::prelude::*;
@@ -19,7 +19,7 @@ use super::{SettingsSidebar, back, press_section};
 use crate::bridge::frame::settings::{
     GuiSettingsContent, GuiSettingsFrame, GuiSettingsSection, GuiSettingsSectionSlot,
 };
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use crate::window::sections::{SectionRef, Sections};
 use crate::window::settings::state::{SettingsPane, SettingsState};
@@ -30,7 +30,7 @@ type FixtureHandles = (Sections, SettingsState);
 
 #[derive(Clone)]
 struct FixtureProps {
-    sender: Sender<CoreInput>,
+    sender: CoreInputSender,
     handle: Rc<RefCell<Option<FixtureHandles>>>,
 }
 
@@ -50,7 +50,7 @@ struct Fixture {
     doc: DioxusDocument,
     sections: Sections,
     state: SettingsState,
-    receiver: Receiver<CoreInput>,
+    receiver: TestInputReceiver,
 }
 
 impl Fixture {
@@ -128,7 +128,7 @@ fn frame() -> GuiSettingsFrame {
 
 /// The built sidebar over the open frame.
 fn built() -> Fixture {
-    let (sender, receiver) = channel();
+    let (sender, receiver) = test_input_channel();
     let handle = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(

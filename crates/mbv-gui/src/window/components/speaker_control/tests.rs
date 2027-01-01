@@ -8,9 +8,9 @@
 //! value field and the rest read the painted tree. No test opens a window or
 //! reaches `PipeWire`.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
@@ -22,7 +22,7 @@ use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::frame::speaker::{
     GuiSpeaker, GuiSpeakerControl, GuiSpeakerRow, GuiSpeakerRowKind, GuiSpeakerRowMarks,
 };
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use crate::window::components::queue_footer::QueueFooter;
 use crate::window::input::f32_from_f64;
@@ -54,7 +54,7 @@ const HEADSET: &str = "bluez_output.headset";
 /// the contexts leave through.
 #[derive(Clone)]
 struct FixtureProps {
-    sender: Sender<CoreInput>,
+    sender: CoreInputSender,
     handle: Rc<RefCell<Option<Sections>>>,
     width_px: u32,
     author_css: Option<&'static str>,
@@ -100,7 +100,7 @@ struct Fixture {
     /// What the root's press and the controls' acts sent: the press path a
     /// painted control reaches, read as the outside press the window root sends
     /// for a press no control claimed.
-    receiver: Receiver<CoreInput>,
+    receiver: TestInputReceiver,
     sections: Sections,
 }
 
@@ -136,7 +136,7 @@ impl Fixture {
         ua_css: Option<&str>,
         author_css: Option<&'static str>,
     ) -> Self {
-        let (sender, receiver) = channel();
+        let (sender, receiver) = test_input_channel();
         let handle: Rc<RefCell<Option<Sections>>> = Rc::new(RefCell::new(None));
         let mut ua_stylesheets = vec![blitz_dom::UserAgentStylesheet::default_sheet()];
         if let Some(css) = ua_css {

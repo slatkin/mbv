@@ -7,7 +7,6 @@
 //! request leaves the process, and no live Owner, Service, or window runs
 //! (design D13).
 
-use mbv_client_core::ClientTickHost;
 use mbv_gui::gui_core::GuiCore;
 use mbv_gui::gui_core::test_support::GuiStateSeams;
 use mbv_net::mock_http::MockHttp;

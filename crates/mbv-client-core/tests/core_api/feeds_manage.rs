@@ -21,24 +21,15 @@ fn app_with_feeds(feeds: Vec<FeedSubscription>) -> mbv_client_core::App {
     app
 }
 
-/// A stub app holding the given Feeds management popup, as the overlay mount
-/// leaves it.
-fn app_with_feed_popup(popup: FeedsManagePopup) -> mbv_client_core::App {
+/// A stub app whose Feeds management popup waits on `pending`, with `result`
+/// queued on the App inbox as a finished add fetch sends it.
+fn app_waiting_on(pending: u64, result: FeedAddResult) -> mbv_client_core::App {
     let mut app = make_app_stub();
-    app.seed_feeds_manage_popup_for_test(popup);
-    app
-}
-
-/// A popup whose newest queued add result is `id`, with `pending` as the
-/// submission the popup is waiting on.
-fn popup_waiting_on(pending: u64, result: FeedAddResult) -> FeedsManagePopup {
     let mut popup = FeedsManagePopup::new();
-    popup
-        .add_tx
-        .send(result)
-        .expect("the popup's own channel is open");
     popup.pending_add = Some(pending);
-    popup
+    app.seed_feeds_manage_popup_for_test(popup);
+    app.push_feed_add_result_for_test(result);
+    app
 }
 
 fn enter() -> KeyEvent {
@@ -51,7 +42,7 @@ fn enter() -> KeyEvent {
 /// own name in the list.
 #[test]
 fn an_add_without_a_name_stores_the_fetched_title() {
-    let popup = popup_waiting_on(
+    let mut app = app_waiting_on(
         1,
         FeedAddResult {
             id: 1,
@@ -62,7 +53,6 @@ fn an_add_without_a_name_stores_the_fetched_title() {
             result: Ok(()),
         },
     );
-    let mut app = app_with_feed_popup(popup);
 
     app.drain_feed_add_results();
 
@@ -79,7 +69,7 @@ fn an_add_without_a_name_stores_the_fetched_title() {
 /// because a subscription always shows one.
 #[test]
 fn an_add_without_a_name_or_title_stores_the_url() {
-    let popup = popup_waiting_on(
+    let mut app = app_waiting_on(
         1,
         FeedAddResult {
             id: 1,
@@ -90,7 +80,6 @@ fn an_add_without_a_name_or_title_stores_the_url() {
             result: Ok(()),
         },
     );
-    let mut app = app_with_feed_popup(popup);
 
     app.drain_feed_add_results();
 
@@ -154,7 +143,7 @@ fn remove_feed_confirmed_rewrites_list() {
 /// dropped without touching config.
 #[test]
 fn stale_add_result_is_dropped() {
-    let popup = popup_waiting_on(
+    let mut app = app_waiting_on(
         5,
         FeedAddResult {
             id: 3,
@@ -165,7 +154,6 @@ fn stale_add_result_is_dropped() {
             result: Ok(()),
         },
     );
-    let mut app = app_with_feed_popup(popup);
 
     let drain = app.drain_feed_add_results();
 
@@ -189,7 +177,7 @@ fn stale_add_result_is_dropped() {
 /// save.
 #[test]
 fn add_fetch_failure_does_not_save() {
-    let popup = popup_waiting_on(
+    let mut app = app_waiting_on(
         1,
         FeedAddResult {
             id: 1,
@@ -200,7 +188,6 @@ fn add_fetch_failure_does_not_save() {
             result: Err(mbv_ui_model::UiModelError::operation("connection refused")),
         },
     );
-    let mut app = app_with_feed_popup(popup);
 
     app.drain_feed_add_results();
 

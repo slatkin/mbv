@@ -3,6 +3,7 @@
 //! sender. The sender is the worker's test channel — no socket, no worker
 //! thread — and its receiver observes every queued frame.
 
+use super::snapcast_events::inject;
 use super::*;
 use mbv_snapcast::{
     Inbound, Notification, RpcId, SnapVolume, SnapcastEvent, SnapcastSender, StreamControlCommand,
@@ -99,10 +100,7 @@ fn ready_app() -> (App, std::sync::mpsc::Receiver<mbv_snapcast::Outbound>) {
     let state = mbv_snapcast::SnapState {
         server: serde_json::from_value(fixture_server()).unwrap(),
     };
-    app.snapcast_runtime
-        .event_tx
-        .send((tag, SnapcastEvent::Ready(state)))
-        .unwrap();
+    inject(&app, tag, SnapcastEvent::Ready(state));
     assert!(app.drain_snapcast_events());
     (app, rx)
 }
@@ -195,10 +193,7 @@ fn ready_app_without_volume(
     let state = mbv_snapcast::SnapState {
         server: serde_json::from_value(server).unwrap(),
     };
-    app.snapcast_runtime
-        .event_tx
-        .send((tag, SnapcastEvent::Ready(state)))
-        .unwrap();
+    inject(&app, tag, SnapcastEvent::Ready(state));
     assert!(app.drain_snapcast_events());
     (app, rx)
 }
@@ -210,10 +205,7 @@ fn restate_from_fixture(app: &mut App) {
     let state = mbv_snapcast::SnapState {
         server: serde_json::from_value(fixture_server()).unwrap(),
     };
-    app.snapcast_runtime
-        .event_tx
-        .send((tag, SnapcastEvent::Ready(state)))
-        .unwrap();
+    inject(app, tag, SnapcastEvent::Ready(state));
     assert!(app.drain_snapcast_events());
 }
 
@@ -397,32 +389,28 @@ fn frame_with_id(frame: &Value) -> (u64, String, Value) {
 
 /// Apply one response the worker reports for request `id`.
 fn respond(app: &mut App, tag: u64, id: u64, result: Value) {
-    app.snapcast_runtime
-        .event_tx
-        .send((
-            tag,
-            SnapcastEvent::Inbound(Inbound::Response {
-                id: RpcId::Number(i64::try_from(id).unwrap()),
-                result,
-            }),
-        ))
-        .unwrap();
+    inject(
+        app,
+        tag,
+        SnapcastEvent::Inbound(Inbound::Response {
+            id: RpcId::Number(i64::try_from(id).unwrap()),
+            result,
+        }),
+    );
     assert!(app.drain_snapcast_events());
 }
 
 /// Apply one error response the worker reports for request `id`.
 fn fail(app: &mut App, tag: u64, id: u64, message: &str) {
-    app.snapcast_runtime
-        .event_tx
-        .send((
-            tag,
-            SnapcastEvent::Inbound(Inbound::Error {
-                id: RpcId::Number(i64::try_from(id).unwrap()),
-                code: -32000,
-                message: message.to_owned(),
-            }),
-        ))
-        .unwrap();
+    inject(
+        app,
+        tag,
+        SnapcastEvent::Inbound(Inbound::Error {
+            id: RpcId::Number(i64::try_from(id).unwrap()),
+            code: -32000,
+            message: message.to_owned(),
+        }),
+    );
     assert!(app.drain_snapcast_events());
 }
 
@@ -436,10 +424,7 @@ fn ready_app_with_tag() -> (App, std::sync::mpsc::Receiver<mbv_snapcast::Outboun
     let state = mbv_snapcast::SnapState {
         server: serde_json::from_value(fixture_server()).unwrap(),
     };
-    app.snapcast_runtime
-        .event_tx
-        .send((tag, SnapcastEvent::Ready(state)))
-        .unwrap();
+    inject(&app, tag, SnapcastEvent::Ready(state));
     assert!(app.drain_snapcast_events());
     (app, rx, tag)
 }
@@ -464,19 +449,17 @@ fn a_followup_while_mute_toggles_are_inflight_carries_the_latest_toggle() {
     app.snapcast_toggle_client_mute("c1");
     // Another control session mutes c1, so the second toggle flips the
     // now-muted held state back off while the first toggle is in flight.
-    app.snapcast_runtime
-        .event_tx
-        .send((
-            tag,
-            SnapcastEvent::Inbound(Inbound::Notification(Notification::ClientOnVolumeChanged {
-                id: "c1".to_owned(),
-                volume: SnapVolume {
-                    percent: 20,
-                    muted: true,
-                },
-            })),
-        ))
-        .unwrap();
+    inject(
+        &app,
+        tag,
+        SnapcastEvent::Inbound(Inbound::Notification(Notification::ClientOnVolumeChanged {
+            id: "c1".to_owned(),
+            volume: SnapVolume {
+                percent: 20,
+                muted: true,
+            },
+        })),
+    );
     assert!(app.drain_snapcast_events());
     app.snapcast_toggle_client_mute("c1");
     let [(inflight_id, _, _), _, _] = sent_with_id(&rx)[..] else {
@@ -566,10 +549,7 @@ fn a_latency_followup_for_a_vanished_client_sends_nothing_and_frees_the_slot() {
     let state = mbv_snapcast::SnapState {
         server: serde_json::from_value(fixture_server_without_client("c1")).unwrap(),
     };
-    app.snapcast_runtime
-        .event_tx
-        .send((tag, SnapcastEvent::Ready(state)))
-        .unwrap();
+    inject(&app, tag, SnapcastEvent::Ready(state));
     assert!(app.drain_snapcast_events());
 
     respond(&mut app, tag, latency_id, json!({ "latency": 250 }));

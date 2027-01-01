@@ -13,7 +13,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_traits::shell::{ColorScheme, Viewport};
@@ -32,7 +31,7 @@ use crate::bridge::frame::playback::{
 };
 use crate::bridge::frame::speaker::GuiSpeakerControl;
 use crate::bridge::layout::LayoutSize;
-use crate::core_thread::CoreInput;
+use crate::core_thread::test_input_channel;
 use crate::window::app::SnapcastToggleFacts;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
@@ -243,7 +242,7 @@ struct RailProps {
 /// consumes, with the cell the root hands its section store back through.
 fn rail_app(props: RailProps) -> Element {
     let RailProps { handle, pinned } = props;
-    let (sender, _core) = mpsc::channel::<CoreInput>();
+    let (sender, _core) = test_input_channel();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
     let sections = use_hook(Sections::new);
@@ -516,7 +515,7 @@ fn mount_app(props: MountProps) -> Element {
         toolbar,
         frame,
     } = props;
-    let (sender, _core) = mpsc::channel::<CoreInput>();
+    let (sender, _core) = test_input_channel();
     let link = CoreLink::new(sender);
     provide_context(CoreLink::clone(&link));
     provide_context(use_layout_reporter());

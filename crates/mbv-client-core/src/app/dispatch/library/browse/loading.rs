@@ -34,7 +34,7 @@ fn restore_upcoming_level(
 /// Delivers the premieres a restore fetched; the snapshot lands before the
 /// restored position so the projection that follows already has its rows.
 fn send_restored_upcoming(
-    tx: &std::sync::mpsc::Sender<LibEvent>,
+    tx: &crate::app::inbox::FamilySender<LibEvent>,
     upcoming: Option<(String, Vec<UpcomingPremiere>)>,
 ) {
     if let Some((library_id, items)) = upcoming {
@@ -168,6 +168,7 @@ impl App {
     /// type filter, unplayed-only flag, sort field and order. One source for
     /// both the first root-level load and the global UI-state reset (#745),
     /// so a reset cannot drift from a fresh library's defaults.
+    #[must_use]
     pub fn default_library_level_fields(
         &self,
         idx: usize,
@@ -282,7 +283,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let filter_kind = mbv_ui_model::sort_filter::LetterFilterKind::from_collection_type(
             self.libs[lib_idx].library.collection_type.as_str(),
         );
@@ -343,7 +344,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let spawn_started = std::time::Instant::now();
         std::thread::spawn(move || {
             match client.get_items_sorted(
@@ -403,7 +404,7 @@ impl App {
         let Some(client) = self.emby_snapshot() else {
             return;
         };
-        let tx = self.channels.lib_tx.clone();
+        let tx = self.inbox.library_sender();
         let (name_ge, name_lt) = letter_filter.map_or((None, None), |f| (f.name_ge, f.name_lt));
         std::thread::spawn(move || {
             match client.get_items_sorted_ranged(&mbv_emby::SortedItemsParams {

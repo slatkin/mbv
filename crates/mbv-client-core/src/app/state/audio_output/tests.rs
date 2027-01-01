@@ -1,6 +1,7 @@
 use super::AudioOutputAvailability;
 use crate::app::App;
 use crate::app::dispatch::session::switch::RemoteExit;
+use crate::app::inbox::LinkId;
 use crate::app::tests::route_state::stub_endpoint;
 use crate::app::tests::{
     make_app_stub, make_local_daemon_app_stub_with_cmd_rx_and_compat, make_remote_app_stub,
@@ -163,19 +164,18 @@ fn the_availability_follows_the_playback_target_and_the_local_owner_state(
 #[test]
 fn a_state_from_the_home_link_shows_after_the_client_returns_to_local() {
     let mut app = app_with_state(None);
-    let (remote, remote_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
     app.switch_to_direct_remote(
         &make_session("peer-host", "mbv"),
         remote,
-        remote_rx,
+        LinkId::fresh(),
         &stub_endpoint(),
     );
     assert!(app.suspended_local.is_some(), "the local link stays held");
-    let (home_tx, home_rx) = std::sync::mpsc::channel();
-    app.suspended_local
-        .as_mut()
-        .expect("a suspended home link")
-        .player_rx = home_rx;
+    let home_tx = app
+        .link_senders_for_test()
+        .1
+        .expect("a suspended home link");
     let newest = state(Some(FIIO), PipewireReach::Reachable);
     home_tx
         .send(mbv_ctrl::player::PlayerEvent::OutputDevices(newest.clone()))

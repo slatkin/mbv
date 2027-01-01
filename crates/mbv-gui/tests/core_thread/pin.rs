@@ -1,9 +1,7 @@
 //! The pin command half of the core-thread contract (design D10 of
 //! `add-gui-pin-window`): a refused pin reports the host's reason to the user.
 
-use mbv_client_core::{
-    ClientTickHost, stub_app_with_local_daemon_events, stub_app_with_queue_and_cmd_rx,
-};
+use mbv_client_core::{stub_app_with_local_daemon_events, stub_app_with_queue_and_cmd_rx};
 use mbv_config::{GuiLaunchState, TestStateDirGuard, first_launch, save_gui_launch_state};
 use mbv_gui::bridge::frame::chrome::GuiToastSeverity;
 use mbv_gui::core_thread::{CoreInput, PinnedWindowRequest};

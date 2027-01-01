@@ -3,6 +3,7 @@ pub(in crate::app) mod emby_writes;
 use crate::app::PlayOrigin;
 use crate::app::dispatch::library::stores::{ClientLibraryEffect, ClientLibraryStores};
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::state::service_setup::{CompletionGuard, ServiceSetupEvent};
 use crate::app::{
     App, ContextAction, PanelFocus, PendingQueueAction, ReplacementExecutor, RoutedReplacementPrep,
 };
@@ -50,7 +51,7 @@ impl App {
             return;
         }
         let result = {
-            let (player, _) = self.queue_link(crate::app::QueueLink::Local);
+            let player = self.queue_link(crate::app::QueueLink::Local);
             player
                 .remote()
                 .send_queue_op(mbv_remote_player::QueueOp::ApplyProgress { updates }, None)
@@ -484,10 +485,14 @@ impl App {
             );
             return;
         };
-        self.setup.audiobookshelf_mark_rx = Some(
-            crate::app::dispatch::session::service_startup::start_audiobookshelf_mark(
-                setup, api_key, generation, targets, finished,
-            ),
+        let (in_flight, guard) = CompletionGuard::issue(
+            self.inbox.sender(),
+            generation,
+            ServiceSetupEvent::AudiobookshelfMark,
+        );
+        self.setup.audiobookshelf_mark_rx = Some(in_flight);
+        crate::app::dispatch::session::service_startup::start_audiobookshelf_mark(
+            setup, api_key, generation, targets, finished, guard,
         );
     }
 

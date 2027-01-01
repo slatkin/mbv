@@ -1,25 +1,25 @@
 //! The GUI Client's core thread (design D3 of `add-tauri-gui-client`): one
-//! synchronous thread creates the `App`, attaches to the Owner, and runs
-//! `ClientCore::tick` in a loop behind the window.
+//! synchronous thread creates the `App`, attaches to the Owner, and runs one
+//! step (`step.rs`, design D4 and D5 of `event-driven-core-mailbox`) per loop
+//! pass behind the window.
 //!
 //! The window's handlers never touch the `App`. They push a [`CoreInput`]
-//! value into the thread's channel, and the thread waits on that channel with
-//! a timeout of `CLIENT_IDLE_CADENCE`, so an input, a `ClientWaker` wake, or
-//! the idle cadence each produce one tick. Each tick sends the batch of the
-//! sections it changed through the section sink, and sends nothing when no
-//! section changed (design D2). `main` wires that sink to the window channel,
-//! and the window pushes into the channel; the tests mock both, so no window
-//! or tokio runtime runs here (design D12).
+//! value into the shared input queue, whose first push to an empty queue sends
+//! one wake through the App's mailbox. A step sleeps until its next armed
+//! deadline, or until an event or an input arrives, so an idle window wakes the
+//! thread no times at all. Each step sends the batch of the sections it changed
+//! through the section sink, and sends nothing when no section changed (design
+//! D2). `main` wires that sink to the window channel, and the window pushes
+//! into the channel; the tests mock both, so no window or tokio runtime runs
+//! here (design D12).
 
 use std::fmt;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::gui_core::GuiCore;
-use mbv_client_core::{
-    CLIENT_IDLE_CADENCE, ClientCore, WindowFocusRequest, WindowVideoCoreRequest, load_config,
-};
+use mbv_client_core::{WindowFocusRequest, WindowVideoCoreRequest, load_config};
 use mbv_config::ensure_runtime_dir;
 use mbv_surfaces::FocusStack;
 use mbv_surfaces::queue::QueueSurface;
@@ -38,19 +38,22 @@ use crate::leaves::QueueLeaf;
 use crate::painted_choices::PaintedChoices;
 use crate::sections::{SectionLedger, SectionSources};
 
+mod input_queue;
 mod intents;
 mod launch_restore;
 mod observations;
 mod overlays;
 mod pointer;
 mod settings;
-mod tick_host;
+mod step;
 
+pub use self::input_queue::{CoreInputQueue, CoreInputSender, core_input_channel};
+#[cfg(any(test, feature = "test"))]
+pub use self::input_queue::{TestInputReceiver, test_input_channel};
 use self::launch_restore::GuiLaunchRestore;
 
-/// One message the core thread's channel carries (design D3): the front
-/// end's translated input, a layout report, the wake value the installed
-/// `ClientWaker` sends, or the window's close.
+/// One message the core thread's input queue carries (design D3): the front
+/// end's translated input, a layout report, or the window's close.
 #[derive(Debug)]
 pub enum CoreInput {
     /// A key chord, translated on the Rust side (design D6), with the panel
@@ -121,12 +124,9 @@ pub enum CoreInput {
     /// section at its current revision. It marks no section.
     Sync,
     /// One image load the `mbv-art` scheme raised (design D7 of
-    /// `gui-change-driven-sections`): the tick host answers it through the
-    /// `App`'s read-only cache queries, with no mark and no `input_received`.
+    /// `gui-change-driven-sections`): the step answers it through the
+    /// `App`'s read-only cache queries, with no mark and no `state_changed`.
     Art(ArtRequest),
-    /// The wake value the installed `ClientWaker` sends (design D3), so
-    /// Owner events and timers wake the core as they wake the TUI.
-    Wake,
     /// Whether the window can host a video run's mpv core
     /// (`add-gui-inline-video` design D7, D8): `true` once its renderer runs
     /// on the GL backend, `false` when the window closes. The App keeps the
@@ -142,14 +142,24 @@ pub enum CoreInput {
         result: Result<(), String>,
     },
     /// The window closed (design D9). The `main` window's `Destroyed` event
-    /// delivers it (design D9's close delivery): the App's waker keeps the
-    /// channel connected for the core thread's whole life, so a sender drop
-    /// cannot carry the close, and the run ends on this input instead. The
+    /// delivers it (design D9's close delivery): the App's mailbox keeps the
+    /// queue's wake connected for the core thread's whole life, so a sender
+    /// drop cannot carry the close, and the run ends on this input instead. The
     /// attached run answers it as a quit: the quit edge runs (a no-op on the
     /// window that is already gone), the run ends, and the run's exit
     /// boundary tears the shared state down before the `App`'s drop releases
     /// the Client.
     Close,
+}
+
+/// What one step reports to its own loop (design D5 of
+/// `event-driven-core-mailbox`). `state_changed` is set when the step moved
+/// state (an event landed, an input ran, a deadline fired), so the launch
+/// location is saved when it moved.
+#[derive(Debug, Default)]
+struct StepOutcome {
+    state_changed: bool,
+    quit_requested: bool,
 }
 
 /// The sink every sent batch goes through (design D1). Production wires
@@ -199,18 +209,18 @@ pub type StopVideoRouteSink = Box<dyn Fn() + Send + 'static>;
 #[must_use]
 #[derive(Debug)]
 pub struct CoreHandle {
-    /// The sender `main` sends [`CoreInput::Close`] through, and the window's
-    /// [`crate::window::channel::CoreLink`] pushes through.
-    pub input: Sender<CoreInput>,
     /// The core thread's handle, joined after the window's event loop ends.
     pub join: JoinHandle<()>,
     /// The attach outcome (`gui-attach-before-window` design D1): one send
-    /// before the loop, and one receive before the window opens.
-    pub attach: Receiver<Result<(), AttachFailure>>,
+    /// before the loop, and one receive before the window opens. `Ok` carries
+    /// the input sender `main` closes the run through and the window's
+    /// [`crate::window::channel::CoreLink`] pushes through: the App, and so
+    /// the wake the sender needs, exists only after the attach.
+    pub attach: Receiver<Result<CoreInputSender, AttachFailure>>,
 }
 
 /// Start the core thread (design D3): it loads the configuration, attaches to
-/// the Owner before any window exists, and runs the tick loop for the life of
+/// the Owner before any window exists, and runs the step loop for the life of
 /// the window. The attach's outcome crosses back on the returned handle's
 /// `attach` channel (`gui-attach-before-window` design D1): `Err` when the
 /// runtime directory is missing, the configuration does not load, or the
@@ -219,10 +229,10 @@ pub struct CoreHandle {
 /// opens the window.
 ///
 /// The thread ends when the window closes: `main` sends a [`CoreInput::Close`]
-/// through the returned handle's `input` sender. The window's `CoreLink` pushes
-/// through the same sender and never touches the `App` (design D3).
-/// The App's waker keeps the channel connected for the thread's whole life,
-/// so a sender drop cannot carry the close.
+/// through the input sender the attach outcome carries. The window's `CoreLink`
+/// pushes through the same sender and never touches the `App` (design D3).
+/// The App's mailbox keeps the queue's wake connected for the thread's whole
+/// life, so a sender drop cannot carry the close.
 ///
 /// The caller joins the returned handle's `join` after the window's event loop
 /// ends: the run's exit boundary runs the shared Client exit teardown, and the
@@ -236,14 +246,10 @@ pub fn spawn(
     focus_window: FocusWindowSink,
     stop_video_route: StopVideoRouteSink,
 ) -> CoreHandle {
-    let (tx, rx) = mpsc::channel();
     // The attach outcome (`gui-attach-before-window` design D1): the thread
     // sends it once, before the loop, and `main` receives it once before the
     // window opens.
     let (outcome_tx, outcome_rx) = mpsc::channel();
-    // The waker's clone stays inside the `App`; the returned sender goes to
-    // the commands' managed state.
-    let waker_tx = tx.clone();
     let handle = std::thread::spawn(move || {
         if let Err(error) = ensure_runtime_dir() {
             tracing::error!(
@@ -289,9 +295,10 @@ pub fn spawn(
                 return;
             }
         };
+        let (input, queue) = core_input_channel(app.client_input_sender());
         let mut core = CoreThread::new(
             GuiCore::new(app),
-            rx,
+            queue,
             sink,
             quit,
             pin_toggle,
@@ -299,14 +306,12 @@ pub fn spawn(
             focus_window,
             stop_video_route,
         );
-        core.install_waker(waker_tx);
         // The `App` is held: the window may open while this thread runs the
         // loop (`gui-attach-before-window` design D1).
-        let _ = outcome_tx.send(Ok(()));
+        let _ = outcome_tx.send(Ok(input));
         core.run();
     });
     CoreHandle {
-        input: tx,
         join: handle,
         attach: outcome_rx,
     }
@@ -331,7 +336,8 @@ pub struct CoreThread {
     /// so the core stores it without classifying it: the reported capacity
     /// already measures the layout that size painted.
     container_size: LayoutSize,
-    rx: Receiver<CoreInput>,
+    /// The queue the window's inputs land in; the input phase takes it whole.
+    input: CoreInputQueue,
     sink: SectionSink,
     /// The edge that closes the window (design D9): a routed quit key closes
     /// the window through it.
@@ -346,8 +352,6 @@ pub struct CoreThread {
     focus_window: FocusWindowSink,
     /// The edge that stops the video route on a lost Owner link.
     stop_video_route: StopVideoRouteSink,
-    /// The inputs one step's wait collected, for the tick's input phase.
-    pending: Vec<CoreInput>,
     /// The section ledger (design D2): the last built value of each section,
     /// the revision it carries, and what the window holds.
     ledger: SectionLedger,
@@ -356,23 +360,30 @@ pub struct CoreThread {
     /// resolves its painted index against these, so a list change between the
     /// paint and the press selects the painted choice or nothing.
     painted: PaintedChoices,
-    /// The wait between ticks. Production keeps `CLIENT_IDLE_CADENCE`; the
-    /// step test zeroes it.
-    idle_cadence: Duration,
+    /// Whether a step skips its wait (`set_nonblocking_wait_for_test`). Only a
+    /// test sets it; production always waits for work.
+    nonblocking_wait: bool,
+    /// Set by a restart step (design D5 step 4): the next step skips its wait
+    /// and runs `collect()`, so the snapshot the restart landed reaches the
+    /// window even with no new event.
+    pending_restart: bool,
+    /// Set by the test seam `app_mut`, and by a test's landing seam: the next
+    /// step runs `collect()`, as a landed event would.
+    collect_forced: bool,
     /// The saved GUI launch location and its restore phase (design D9).
     launch_restore: GuiLaunchRestore,
     /// Snapshot of the last launch location written (or restored), so user
-    /// inputs persist changes immediately without writing on idle ticks.
+    /// inputs persist changes immediately without writing on idle steps.
     last_saved_launch_state: mbv_config::GuiLaunchState,
 }
 
 impl CoreThread {
     /// A core over an attached `App` (design D3): it owns the first slice's
-    /// Surface state and the channel every input and wake feeds.
+    /// Surface state and the queue every window input lands in.
     #[must_use]
     pub fn new(
         mut core: GuiCore,
-        rx: Receiver<CoreInput>,
+        input: CoreInputQueue,
         sink: SectionSink,
         quit: QuitSink,
         pin_toggle: PinnedWindowSink,
@@ -434,17 +445,20 @@ impl CoreThread {
             playback: QueuePlaybackSurface::new(),
             status_bar: StatusBarSurface::new(),
             container_size: LayoutSize::default(),
-            rx,
+            input,
             sink,
             quit,
             pin_toggle,
             window_video,
             focus_window,
             stop_video_route,
-            pending: Vec::new(),
             ledger: SectionLedger::default(),
             painted: PaintedChoices::default(),
-            idle_cadence: CLIENT_IDLE_CADENCE,
+            nonblocking_wait: false,
+            pending_restart: false,
+            // The first step always collects: the window receives the whole
+            // first batch with no event to land.
+            collect_forced: true,
             launch_restore,
             last_saved_launch_state: mbv_config::first_launch(),
         };
@@ -479,15 +493,6 @@ impl CoreThread {
             return;
         }
         self.take_panel_focus(focus);
-    }
-
-    /// Install the wake the App's relays invoke (design D3): every wake feeds
-    /// a [`CoreInput::Wake`] into the core's own channel, so Owner events and
-    /// timers wake the core as they wake the TUI.
-    pub fn install_waker(&self, tx: Sender<CoreInput>) {
-        ClientCore::from_app(self.core.app()).install_waker(move || {
-            let _ = tx.send(CoreInput::Wake);
-        });
     }
 
     /// Apply one `LayoutReport` to the Surface state's capacity (design D4,
@@ -534,14 +539,13 @@ impl CoreThread {
         core.route_gui_input(key, Some(&mut leaf))
     }
 
-    /// Run the loop (design D3): wait for input, wake, or the idle cadence,
-    /// then tick. The loop ends when the window closes — its close arrives
+    /// Run the loop (design D3): one step per pass, each waiting for work
+    /// first. The loop ends when the window closes — its close arrives
     /// as a [`CoreInput::Close`], a routed quit key answers the same way,
     /// and an announced exit path the App's drains recorded — the Owner
     /// shutdown's quit signal (`daemon-disconnect-handling`: "Clients exit
     /// cleanly on an announced shutdown", the TUI run loop's `'outer` break
-    /// on `QUIT_REQUESTED`) ends it through the quit edge — or when the
-    /// channel itself ends.
+    /// on `QUIT_REQUESTED`) ends it through the quit edge.
     ///
     /// The run's exit boundary saves the GUI's launch location first (design
     /// D9: the orderly exit's save, and the only write of that file), then
@@ -576,90 +580,6 @@ impl CoreThread {
         self.core.publish_seeded_gui_state_for_test();
     }
 
-    /// One step: wait for the next input, run one tick, and send the batch of
-    /// the sections the tick changed (design D2). Returns whether the loop
-    /// continues.
-    pub fn step(&mut self) -> bool {
-        // A Client's test seeds through the `App` seams, which write the state
-        // beside the `App` (row 8.1 of `decouple-client-core`), so the step
-        // takes it before it reads anything: the sections it builds and the
-        // batch it sends already carry the seed.
-        self.take_seeded_gui_state();
-        match self.rx.recv_timeout(self.idle_cadence) {
-            Ok(input) => {
-                self.pending.push(input);
-                // Take every input already queued beside it, so a wake that
-                // arrives while a command is pending never delays that
-                // command to a later step.
-                while let Ok(input) = self.rx.try_recv() {
-                    self.pending.push(input);
-                }
-            }
-            // The idle cadence keeps the maintenance phases running with no
-            // input queued.
-            Err(RecvTimeoutError::Timeout) => {}
-            // The channel itself ended: the same consequence as the window's
-            // close, and unreachable while the App's waker holds its sender.
-            // The step hands its state back before it returns either way, so
-            // the sidecar slot never stands empty.
-            Err(RecvTimeoutError::Disconnected) => {
-                self.publish_seeded_gui_state();
-                return false;
-            }
-        }
-        let outcome = ClientCore::tick(self, Instant::now());
-        // Persist any change a user input made to the launch location (selected
-        // items, open accordion categories, sorts, layouts, collections, pin,
-        // and the summary panel's mode, Hide played choice, and window) right
-        // away so it survives crashes and restarts, not just clean exit.
-        if outcome.input_received {
-            self.save_launch_location_if_changed();
-        }
-        // The Owner's request that this window host a video run's mpv core
-        // reaches the window after the tick that stored it
-        // (`add-gui-inline-video` design D7): the App hands it out once, and
-        // the window's answer crosses back on `CoreLink`.
-        self.push_window_video_request();
-        self.push_stop_video_route();
-        // The Owner's request that this window come forward reaches the window
-        // after the tick that stored it (`add-gui-inline-video` design D19): the
-        // App hands it out once, so two requests ahead of one drain are one
-        // window that comes forward once.
-        self.push_focus_window_request();
-        // A tick that re-attached the local Owner re-reports the held pinned fact
-        // on the new connection (`gui-pin-window` D12).
-        self.core.resync_pinned_report();
-        // The run-loop quit signal the TUI's `'outer` loop breaks on
-        // (`shell/run.rs`): an announced Owner shutdown sets it from the
-        // App's drain half, and the GUI Client takes the same orderly exit
-        // — the quit edge closes the window, and the run's exit boundary in
-        // `run` saves the launch location and tears the shared state down.
-        if outcome.quit_requested || self.core.app().quit_requested() {
-            tracing::info!(
-                name: "gui_core.run_quit",
-                target: "gui_core",
-                input_quit = outcome.quit_requested,
-                reason = ?self.core.app().exit_message(),
-                "the GUI run ends through the quit edge"
-            );
-            // The routed quit closes the window through the quit edge (design
-            // D9). The step hands its state back before it returns either way,
-            // so the sidecar slot never stands empty.
-            (self.quit)();
-            self.publish_seeded_gui_state();
-            return false;
-        }
-        // A restart re-reads the landed Owner snapshot next iteration; the
-        // sections wait for it, as the TUI's run loop does.
-        if !outcome.restart_requested {
-            self.send_sections();
-        }
-        // The step done, its state goes back beside the `App` (row 8.1 of
-        // `decouple-client-core`), so a Client's test reads what the step left.
-        self.publish_seeded_gui_state();
-        true
-    }
-
     /// Adopt the Queue projection into the Queue Surface state (design D5),
     /// the consumption the TUI's sync pass runs once per pass, before the
     /// section that reads the Surface state builds.
@@ -685,7 +605,7 @@ impl CoreThread {
 
     /// Push the Owner's request that this window host a video run's mpv core to
     /// the window (`add-gui-inline-video` design D7): the App hands the request
-    /// out once, so a tick that stored none pushes nothing, and the window's
+    /// out once, so a step that stored none pushes nothing, and the window's
     /// reply names the run it answers.
     fn push_window_video_request(&mut self) {
         let Some(request) = self.core.app_mut().take_window_video_core_request() else {
@@ -705,7 +625,7 @@ impl CoreThread {
 
     /// Push the Owner's request that this window come forward to the window
     /// (`add-gui-inline-video` design D19): the App hands the request out once,
-    /// so a tick that stored none pushes nothing.
+    /// so a step that stored none pushes nothing.
     fn push_focus_window_request(&mut self) {
         let Some(request) = self.core.app_mut().take_focus_window_request() else {
             return;
@@ -713,7 +633,7 @@ impl CoreThread {
         (self.focus_window)(request);
     }
 
-    /// Run the per-tick prologue and send the batch of the sections this tick
+    /// Run the per-step prologue and send the batch of the sections this step
     /// changed (design D2). The Queue Surface sync runs first, because the
     /// ledger's sections read what it adopts; the sink gets a batch only when
     /// the ledger has one.
@@ -745,7 +665,6 @@ impl fmt::Debug for CoreThread {
             .field("playback", &self.playback)
             .field("status_bar", &self.status_bar)
             .field("container_size", &self.container_size)
-            .field("pending", &self.pending.len())
             .field("painted", &self.painted)
             .finish_non_exhaustive()
     }

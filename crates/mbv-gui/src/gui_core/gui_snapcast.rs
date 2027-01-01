@@ -102,11 +102,12 @@ impl GuiCore {
     pub fn gui_snapcast_frame(&self) -> GuiSnapcastFrame {
         let read = self.app.snapcast_service_read();
         let mut frame = neutral::frame(
-            &self.app.snapcast_view(),
+            self.app.snapcast_state(),
+            self.app.snapcast_server(),
             read.host,
             read.port,
             read.play_here,
-            &self.app.snapcast_this_machine_id(),
+            self.app.snapcast_this_machine_id(),
         );
         frame.screen_open = self.gui.snapcast_screen_open;
         frame

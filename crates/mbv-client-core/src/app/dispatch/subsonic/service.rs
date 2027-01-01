@@ -15,7 +15,7 @@ use crate::app::ConfirmAction;
 use crate::app::ConfirmModal;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::SubsonicValidatedCandidate;
-use crate::app::state::service_setup::SetupService;
+use crate::app::state::service_setup::{CompletionGuard, ServiceSetupEvent, SetupService};
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_music_model::MusicService;
 use mbv_queue::ServiceKind;
@@ -35,7 +35,13 @@ impl App {
     pub(in crate::app) fn load_subsonic_music_folders(&mut self) {
         let config = self.config.lock().unwrap().clone();
         let generation = self.subsonic_runtime.generation();
-        self.setup.subsonic_startup_rx = Some((self.subsonic_folder_load)(config, generation));
+        let (in_flight, guard) = CompletionGuard::issue(
+            self.inbox.sender(),
+            generation,
+            ServiceSetupEvent::SubsonicStartup,
+        );
+        self.setup.subsonic_startup_rx = Some(in_flight);
+        (self.subsonic_folder_load)(config, generation, guard);
     }
 
     /// Tell this machine's running Local Owner to reread its Subsonic setup.

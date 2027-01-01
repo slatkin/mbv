@@ -9,7 +9,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
@@ -19,7 +18,7 @@ use rstest::rstest;
 
 use super::{NavigationRail, OVERFLOW_LABEL, RailKey, pin_section, press_section, section_pin};
 use crate::bridge::frame::library::{GuiLibraryPinFrame, GuiLibraryTabFrame};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::gui_core::{GuiLibraryCommand, GuiLibraryIcon, GuiPlaylistsCommand};
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
@@ -40,7 +39,7 @@ struct Harness {
 /// the pins it shows, and the handle the root hands back.
 #[derive(Clone)]
 struct FixtureProps {
-    sender: Sender<CoreInput>,
+    sender: CoreInputSender,
     tabs: Vec<GuiLibraryTabFrame>,
     pins: Vec<GuiLibraryPinFrame>,
     /// Whether the Queue column shows behind the rail.
@@ -100,7 +99,7 @@ struct Fixture {
     state: LibraryState,
     reports: Rc<RefCell<Vec<HeaderPress>>>,
     opened: Callback<HeaderPress>,
-    receiver: Receiver<CoreInput>,
+    receiver: TestInputReceiver,
 }
 
 /// One input the rail's presses sent, as the neutral commands the core applies.
@@ -198,7 +197,7 @@ fn mount(
     queue_active: bool,
     current_tab: Option<usize>,
 ) -> Fixture {
-    let (sender, receiver) = channel::<CoreInput>();
+    let (sender, receiver) = test_input_channel();
     let handle: Rc<RefCell<Option<Harness>>> = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(

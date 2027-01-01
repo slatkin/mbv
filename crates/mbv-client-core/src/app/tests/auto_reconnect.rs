@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::inbox::AppInbox;
 
 #[test]
 fn new_remote_does_not_auto_reconnect_for_a_non_local_endpoint() {
@@ -21,12 +22,12 @@ fn new_remote_does_not_auto_reconnect_for_a_non_local_endpoint() {
         .library_routes
         .insert("music".to_string(), "tcp://127.0.0.1:9000".to_string());
     let client = mbv_emby::EmbyClient::new(config.clone());
-    let (remote, player_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+    let (remote, _) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
 
     let app = App::new_remote_with_config(
         client,
         remote,
-        player_rx,
+        LinkId::fresh(),
         &mbv_remote_player::DaemonEndpoint::Tcp("127.0.0.1:0".parse().unwrap()),
         config,
     );
@@ -126,13 +127,10 @@ fn playing_peer_sessions() -> Vec<mbv_emby::SessionInfo> {
     vec![sess]
 }
 
-fn playing_peer_connect() -> (
-    mbv_remote_player::RemotePlayer,
-    std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-) {
+fn playing_peer_connect() -> mbv_remote_player::RemotePlayer {
     let mut track = mbv_emby_model::test_support::make_item("Peer Song", "Audio");
     track.runtime_ticks = 180 * mbv_emby_model::TICKS_PER_SECOND;
-    let (remote, rx) = mbv_remote_player::RemotePlayer::stub(vec![track], 0);
+    let (remote, _rx) = mbv_remote_player::RemotePlayer::stub(vec![track], 0);
     remote.update_status(|status| {
         status.active = true;
         status.paused = false;
@@ -141,28 +139,28 @@ fn playing_peer_connect() -> (
         status.position_ticks = 30 * mbv_emby_model::TICKS_PER_SECOND;
         status.runtime_ticks = 180 * mbv_emby_model::TICKS_PER_SECOND;
     });
-    (remote, rx)
+    remote
 }
 
-fn local_stub_with_named_queue_list() -> (
-    mbv_remote_player::RemotePlayer,
-    std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
-) {
+/// The local Owner's stub. Its inbox already holds the Owner's first
+/// `NamedQueueList` under the returned link.
+fn local_stub_with_named_queue_list() -> (mbv_remote_player::RemotePlayer, LinkId, AppInbox) {
     let (remote, _rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
-    let (tx, rx) = std::sync::mpsc::channel();
+    let inbox = AppInbox::new();
+    let link = LinkId::fresh();
     let default_id = mbv_queue::NamedQueueId::from_raw(1);
-    tx.send(mbv_ctrl::player::PlayerEvent::NamedQueue(
-        mbv_ctrl::NamedQueueEvent::List {
+    let sent = inbox.owner_sink(link)(mbv_remote_player::RemoteEvent::Player(
+        mbv_ctrl::player::PlayerEvent::NamedQueue(mbv_ctrl::NamedQueueEvent::List {
             queues: vec![mbv_ctrl::NamedQueueEntry {
                 id: default_id,
                 name: "Default".to_string(),
                 len: 0,
             }],
             current: default_id,
-        },
-    ))
-    .unwrap();
-    (remote, rx)
+        }),
+    ));
+    assert!(sent);
+    (remote, link, inbox)
 }
 
 /// Regression: when a GUI Client attaches to the local Owner with a saved
@@ -185,12 +183,13 @@ fn gui_launch_auto_reconnect_shows_the_playing_peer_past_local_named_queue_list(
         ..Default::default()
     };
     let client = mbv_emby::EmbyClient::new(config.clone());
-    let (local_remote, local_rx) = local_stub_with_named_queue_list();
+    let (local_remote, local_link, inbox) = local_stub_with_named_queue_list();
 
     let mut app = App::new_remote_optional_with_config(
         Some(client),
         local_remote,
-        local_rx,
+        local_link,
+        inbox,
         &mbv_remote_player::DaemonEndpoint::Local,
         config,
         mbv_images::ImageDecode::SourceOnly,
@@ -248,12 +247,13 @@ fn async_emby_launch_defers_direct_session_auto_reconnect_until_emby_is_ready() 
         )),
         ..Default::default()
     };
-    let (local_remote, local_rx) = local_stub_with_named_queue_list();
+    let (local_remote, local_link, inbox) = local_stub_with_named_queue_list();
 
     let mut app = App::new_remote_optional_with_config(
         None,
         local_remote,
-        local_rx,
+        local_link,
+        inbox,
         &mbv_remote_player::DaemonEndpoint::Local,
         config.clone(),
         mbv_images::ImageDecode::SourceOnly,

@@ -4,14 +4,14 @@
 //! the neutral zero. The dioxus event data is built from test fixtures over
 //! the public traits; no document, window, or wait runs.
 
+use crate::core_thread::test_input_channel;
 use std::rc::Rc;
-use std::sync::mpsc::{Receiver, channel};
 
 use dioxus_native::prelude::*;
 
 use super::{KeyOutcome, KeyRoute, forward_every_key, on_keydown};
 use crate::bridge::keys::KeyTarget;
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use mbv_ui_msg::{Key as NeutralKey, KeyModifiers};
 
@@ -55,13 +55,13 @@ impl HasKeyboardData for TestKey {
 }
 
 /// The core link and the receiver the assertions read.
-fn link() -> (CoreLink, Receiver<CoreInput>) {
-    let (sender, receiver) = channel();
+fn link() -> (CoreLink, TestInputReceiver) {
+    let (sender, receiver) = test_input_channel();
     (CoreLink::new(sender), receiver)
 }
 
 /// The one input the core received.
-fn one_input(receiver: &Receiver<CoreInput>) -> CoreInput {
+fn one_input(receiver: &TestInputReceiver) -> CoreInput {
     receiver
         .try_recv()
         .expect("the forward reached the core once")

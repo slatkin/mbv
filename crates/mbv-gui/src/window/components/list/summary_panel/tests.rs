@@ -8,10 +8,10 @@
 //! structure — a box's size, a marker's value, an act on the core channel. No
 //! window opens, nothing sleeps, and no test reaches a core.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc;
 
 use blitz_dom::Document as _;
 use blitz_dom::UserAgentStylesheet;
@@ -36,7 +36,7 @@ use crate::bridge::frame::summary::{
     GuiSummaryArtShape, GuiSummaryFrame, GuiSummaryMode, GuiSummaryTab, GuiSummaryTabFrame,
 };
 use crate::bridge::intent::{GuiListAct, GuiListIntent, GuiSummaryAct};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use crate::window::input::f32_from_f64;
 use crate::window::list_states::ListStates;
@@ -191,7 +191,7 @@ fn upcoming_frame(rows: Vec<GuiListRowFrame>) -> GuiSummaryFrame {
 #[derive(Clone)]
 struct PanelProps {
     section: GuiSummaryFrame,
-    core: mpsc::Sender<CoreInput>,
+    core: CoreInputSender,
     states: Rc<RefCell<Option<ListStates>>>,
 }
 
@@ -219,7 +219,7 @@ fn panel_app(props: PanelProps) -> Element {
 /// panel wrote its scroll into.
 struct PaintedPanel {
     doc: DioxusDocument,
-    core: mpsc::Receiver<CoreInput>,
+    core: TestInputReceiver,
     states: ListStates,
 }
 
@@ -230,7 +230,7 @@ fn painted(section: GuiSummaryFrame) -> PaintedPanel {
 
 /// The mounted panel in a `width` wide window, laid out once.
 fn painted_at(section: GuiSummaryFrame, width: u32) -> PaintedPanel {
-    let (core, received) = mpsc::channel();
+    let (core, received) = test_input_channel();
     let states = Rc::new(RefCell::new(None));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(

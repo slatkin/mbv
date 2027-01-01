@@ -303,6 +303,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::SuspendedLocalSession;
+    use crate::app::inbox::LinkId;
     use crate::app::tests::make_app_stub;
     use mbv_player::PlayerProxy;
 
@@ -312,15 +313,15 @@ mod tests {
         let mut app = make_app_stub();
         app.config.lock().unwrap().stay_alive = false;
 
-        let (home_remote, home_rx, home_peer) =
+        let (home_remote, _home_rx, home_peer) =
             mbv_remote_player::connect_stub_daemon_pair().unwrap();
         app.suspended_local = Some(SuspendedLocalSession {
             player: PlayerProxy::from_remote(home_remote, false),
-            player_rx: home_rx,
+            player_link: LinkId::fresh(),
         });
-        let (routed_remote, routed_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
+        let (routed_remote, _routed_rx) = mbv_remote_player::RemotePlayer::stub(Vec::new(), 0);
         app.player = PlayerProxy::from_remote(routed_remote, false);
-        app.player_rx = routed_rx;
+        app.player_link = LinkId::fresh();
         app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Tcp(
             "127.0.0.1:1234".parse().unwrap(),
         ));
@@ -348,19 +349,19 @@ mod tests {
         let mut app = make_app_stub();
         app.config.lock().unwrap().stay_alive = false;
 
-        let (dead_home, dead_rx, dead_peer) =
+        let (dead_home, _dead_rx, dead_peer) =
             mbv_remote_player::connect_stub_daemon_pair().unwrap();
         dead_home.disconnect();
         dead_peer.join().unwrap();
         app.suspended_local = Some(SuspendedLocalSession {
             player: PlayerProxy::from_remote(dead_home, false),
-            player_rx: dead_rx,
+            player_link: LinkId::fresh(),
         });
 
-        let (restarted_home, restarted_rx, restarted_peer) =
+        let (restarted_home, _restarted_rx, restarted_peer) =
             mbv_remote_player::connect_stub_daemon_pair().unwrap();
         app.player = PlayerProxy::from_remote(restarted_home, false);
-        app.player_rx = restarted_rx;
+        app.player_link = LinkId::fresh();
         app.player_endpoint = Some(mbv_remote_player::DaemonEndpoint::Local);
 
         let response = app.request_teardown_shutdown(Duration::ZERO, true);

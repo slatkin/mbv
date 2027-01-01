@@ -1,44 +1,30 @@
-//! The Snapcast projection's display labels and metadata, the facts the screen
-//! paints under the spec's empty-name fallbacks (spec `gui-snapcast-screen`, "A
+//! The Snapserver display labels and metadata text, the facts the screen paints
+//! under the spec's empty-name fallbacks (spec `gui-snapcast-screen`, "A
 //! Snapclient has no name" and "A group has no name").
 
+use mbv_snapcast::{SnapGroup, Snapclient, client_label, group_label, stream_text};
 use rstest::rstest;
 use serde_json::{Value, json};
 
-use super::{SnapClientView, client_label, group_label, metadata_text};
-use mbv_snapcast::{SnapGroup, Snapclient};
-
-/// A Snapclient as the server reports it, with the configured and host names
-/// the case names.
-fn snapclient(name: &str, host: Option<&str>) -> Snapclient {
+/// A Snapclient as the server reports it: id c1, the configured name, an
+/// optional host name, and its connected flag.
+fn snapclient(name: &str, host: Option<&str>, connected: bool) -> Snapclient {
     let host = host.map(|name| json!({ "name": name }));
     serde_json::from_value(json!({
         "id": "c1",
-        "connected": true,
+        "connected": connected,
         "config": { "name": name },
         "host": host,
     }))
     .expect("a Snapclient fixture")
 }
 
-/// One Snapclient's projection entry, as the group label reads it.
-fn client_view(id: &str, name: &str, connected: bool) -> SnapClientView {
-    SnapClientView {
-        id: id.to_owned(),
-        group_id: "g1".to_owned(),
-        name: name.to_owned(),
-        connected,
-        volume_percent: None,
-        muted: false,
-        latency_ms: None,
-    }
-}
-
-/// A group fixture: the id g1 and the configured name the case names.
-fn snapgroup(name: Option<&str>) -> SnapGroup {
+/// A group fixture: the id g1, the configured name the case names, and the
+/// Snapclients the case lists.
+fn snapgroup(name: Option<&str>, clients: Vec<Snapclient>) -> SnapGroup {
     SnapGroup {
         id: "g1".to_owned(),
-        clients: Vec::new(),
+        clients,
         muted: None,
         name: name.map(str::to_owned),
         stream_id: None,
@@ -56,22 +42,22 @@ fn a_snapclient_falls_back_from_its_name_to_its_host_name(
     #[case] host: Option<&str>,
     #[case] expected: &str,
 ) {
-    assert_eq!(client_label(&snapclient(name, host)), expected);
+    assert_eq!(client_label(&snapclient(name, host, true)), expected);
 }
 
 /// Contract: a group shows its configured name, else its first connected
 /// Snapclient's label, else its id.
 #[rstest]
-#[case::configured_name(Some("Kitchen"), vec![client_view("c1", "One", true)], "Kitchen")]
-#[case::empty_name_from_the_first_client(Some(""), vec![client_view("c1", "One", true)], "One")]
-#[case::absent_name_from_the_first_client(None, vec![client_view("c1", "One", true)], "One")]
-#[case::no_connected_client(None, vec![client_view("c1", "Attic", false)], "g1")]
+#[case::configured_name(Some("Kitchen"), vec![snapclient("One", None, true)], "Kitchen")]
+#[case::empty_name_from_the_first_client(Some(""), vec![snapclient("One", None, true)], "One")]
+#[case::absent_name_from_the_first_client(None, vec![snapclient("One", None, true)], "One")]
+#[case::no_connected_client(None, vec![snapclient("Attic", None, false)], "g1")]
 fn a_group_falls_back_from_its_name_to_its_first_connected_snapclient(
     #[case] name: Option<&str>,
-    #[case] clients: Vec<SnapClientView>,
+    #[case] clients: Vec<Snapclient>,
     #[case] expected: &str,
 ) {
-    assert_eq!(group_label(&snapgroup(name), &clients), expected);
+    assert_eq!(group_label(&snapgroup(name, clients)), expected);
 }
 
 /// Contract: the metadata's artist arrives as an array (the Snapserver's own
@@ -81,10 +67,10 @@ fn a_group_falls_back_from_its_name_to_its_first_connected_snapclient(
 #[case::an_array_value(json!({ "artist": ["First", "Second"] }), "artist", Some("First"))]
 #[case::an_empty_string(json!({ "album": "" }), "album", None)]
 #[case::an_absent_key(json!({}), "title", None)]
-fn metadata_text_reads_the_first_string_a_key_carries(
+fn stream_text_reads_the_first_string_a_key_carries(
     #[case] metadata: Value,
     #[case] key: &str,
     #[case] expected: Option<&str>,
 ) {
-    assert_eq!(metadata_text(&metadata, key).as_deref(), expected);
+    assert_eq!(stream_text(&metadata, key).as_deref(), expected);
 }

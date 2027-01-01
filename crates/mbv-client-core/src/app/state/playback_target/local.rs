@@ -157,6 +157,7 @@ impl LocalPlaybackTarget {
     /// dropdown controls the player volume and mute"). A muted owner therefore
     /// paints its level, where [`LocalPlaybackTarget::displayed_volume`] reads
     /// 0 so the status indicator agrees with the mute it shows.
+    #[must_use]
     pub fn volume_level(app: &App) -> i64 {
         let s = app.shown_playback_status();
         if s.active {
@@ -166,6 +167,7 @@ impl LocalPlaybackTarget {
         }
     }
 
+    #[must_use]
     pub fn displayed_volume(app: &App) -> i64 {
         let s = app.shown_playback_status();
         if s.active {
@@ -180,6 +182,7 @@ impl LocalPlaybackTarget {
         }
     }
 
+    #[must_use]
     pub fn displayed_mute(app: &App) -> bool {
         app.mute_on
     }
@@ -191,6 +194,7 @@ impl LocalPlaybackTarget {
     ///
     /// Panics when the shown video height cannot widen into a `u64`, which the
     /// nonnegative clamp rules out.
+    #[must_use]
     pub fn indicator_data(app: &App) -> Option<IndicatorData> {
         let pst = app.shown_playback_status();
         if !pst.active {

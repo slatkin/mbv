@@ -1,6 +1,6 @@
 use crate::app::App;
 use mbv_ui_model::layout::{LEFT_WIDTH_DEFAULT, LEFT_WIDTH_STEP};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// How long a queue navigation gesture (Up/Down/click) holds the cursor
 /// against background events that would snap it to the now-playing item.
@@ -24,7 +24,7 @@ impl App {
     /// hold window during which background events must not snap the
     /// cursor to the now-playing item.
     pub(in crate::app) fn mark_queue_cursor_user_active(&mut self) {
-        self.last_nav_at = Instant::now();
+        self.stamp_navigation();
     }
 
     /// Whether a recent user navigation gesture should prevent a

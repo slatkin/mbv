@@ -7,16 +7,15 @@ use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::state::service_runtime::AttemptGate;
 use crate::app::state::service_setup::{
-    RunningAttempt, ServiceSetup, SetupAttempt, SetupCompletion, SetupFacts, SetupService,
-    SetupSlot, SetupStatus,
+    CompletionGuard, RunningAttempt, SaveTake, ServiceSetup, ServiceSetupEvent, SetupAttempt,
+    SetupCompletion, SetupFacts, SetupService, SetupSlot, SetupStatus, SetupTestGuard,
+    WorkerAnswer, take_answer_with_token,
 };
 use crate::forms::FormRefusal;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
-use std::sync::mpsc;
-use std::sync::mpsc::TryRecvError;
 
 /// The attempt a slot holds, as a Client reads it.
-fn attempt_of<C, E>(slot: &SetupSlot<C, E>) -> SetupAttempt {
+fn attempt_of(slot: &SetupSlot) -> SetupAttempt {
     match &slot.attempt {
         None => SetupAttempt::Idle,
         Some(RunningAttempt::Save { .. }) => SetupAttempt::Saving,
@@ -103,44 +102,53 @@ impl App {
     }
 
     /// Start a Save on one Remote Service: capture the state to roll back to,
-    /// move the generation on, hold the receiver, clear the refusal, and say
-    /// the Save runs.
+    /// move the generation on, issue the token its answer carries, clear the
+    /// refusal, and say the Save runs. The guard the worker answers through is
+    /// returned for the caller to hand to that worker.
     pub(in crate::app) fn begin_setup_save<C, E>(
         &mut self,
         service: SetupService,
-        slot: fn(&mut ServiceSetup) -> &mut SetupSlot<C, E>,
-        rx: mpsc::Receiver<Result<C, E>>,
-    ) {
+        slot: fn(&mut ServiceSetup) -> &mut SetupSlot,
+        wrap: impl FnOnce(u64, Box<WorkerAnswer<Result<C, E>>>) -> ServiceSetupEvent + Send + 'static,
+    ) -> CompletionGuard<Result<C, E>> {
         let previous_state = self.setup_gate(service).state();
         let generation = self.setup_gate(service).begin_setup();
+        let (token, guard) = CompletionGuard::issue_token(self.inbox.sender(), wrap);
         let target = slot(&mut self.setup);
         target.attempt = Some(RunningAttempt::Save {
             generation,
             previous_state,
-            rx,
+            token,
         });
         target.facts.refusal = None;
         self.flash(
             format!("Validating {} setup…", service.name()),
             ToastSeverity::Neutral,
         );
+        guard
     }
 
-    /// Start a Test on one Remote Service: hold the receiver, clear the
-    /// refusal, and say the Test runs. A Test saves nothing and moves no gate.
-    pub(in crate::app) fn begin_setup_test<C, E>(
+    /// Start a Test on one Remote Service: issue the token its answer carries,
+    /// clear the refusal, and say the Test runs. A Test saves nothing and moves
+    /// no gate. The guard the worker answers through is returned for the caller
+    /// to hand to that worker.
+    pub(in crate::app) fn begin_setup_test(
         &mut self,
         service: SetupService,
-        slot: fn(&mut ServiceSetup) -> &mut SetupSlot<C, E>,
-        rx: mpsc::Receiver<Result<(), String>>,
-    ) {
+        slot: fn(&mut ServiceSetup) -> &mut SetupSlot,
+    ) -> SetupTestGuard {
+        let (token, guard) =
+            CompletionGuard::issue_token(self.inbox.sender(), move |token, answer| {
+                ServiceSetupEvent::SetupTest(service, token, answer)
+            });
         let target = slot(&mut self.setup);
-        target.attempt = Some(RunningAttempt::Test { rx });
+        target.attempt = Some(RunningAttempt::Test { token });
         target.facts.refusal = None;
         self.flash(
             format!("Testing {} connection…", service.name()),
             ToastSeverity::Neutral,
         );
+        guard
     }
 
     /// Settle a finished Save. A completion from a superseded attempt applies
@@ -215,74 +223,75 @@ impl App {
         facts.refusal = None;
     }
 
-    /// Drain one Remote Service's attempt. The attempt leaves the slot first,
-    /// so a stale or stopped attempt always frees the form. An attempt still
-    /// running goes back and yields `None`. A Save hands its answer to `apply`.
-    /// A Save or Test that stopped without answering fails or flashes its own
-    /// message.
+    /// Drain one Remote Service's attempt. Both kinds of this Service are read
+    /// on every drain. The answer of the running attempt's kind, if it has
+    /// landed, frees the slot first, so a stopped attempt always frees the form.
+    /// A Save hands its answer to `apply`. A Save or Test that stopped without
+    /// answering fails or flashes its own message. An attempt whose answer has
+    /// not landed stays in its slot and yields `None`. Every answer of the other
+    /// kind, and every answer under another token, is stale and is discarded.
     pub(in crate::app) fn drain_setup<C, E, R: Default>(
         &mut self,
         service: SetupService,
-        slot: fn(&mut ServiceSetup) -> &mut SetupSlot<C, E>,
+        slot: fn(&mut ServiceSetup) -> &mut SetupSlot,
+        take_save: SaveTake<C, E>,
         apply: fn(&mut Self, SetupCompletion<C, E>) -> R,
     ) -> Option<R> {
-        let attempt = slot(&mut self.setup).attempt.take()?;
-        match attempt {
-            RunningAttempt::Save {
-                generation,
-                previous_state,
-                rx,
-            } => match rx.try_recv() {
-                Ok(result) => Some(apply(
+        let (save_token, test_token) = match slot(&mut self.setup).attempt.as_ref() {
+            Some(RunningAttempt::Save { token, .. }) => (Some(*token), None),
+            Some(RunningAttempt::Test { token }) => (None, Some(*token)),
+            None => (None, None),
+        };
+        let save = take_answer_with_token(save_token, || take_save(&mut self.inbox));
+        let test = take_answer_with_token(test_token, || self.inbox.next_setup_test(service));
+        match (slot(&mut self.setup).attempt.take(), save, test) {
+            (
+                Some(RunningAttempt::Save {
+                    generation,
+                    previous_state,
+                    ..
+                }),
+                Some(answer),
+                _,
+            ) => Some(match answer {
+                WorkerAnswer::Answered(result) => apply(
                     self,
                     SetupCompletion {
                         generation,
                         previous_state,
                         result,
                     },
-                )),
-                Err(TryRecvError::Empty) => {
-                    slot(&mut self.setup).attempt = Some(RunningAttempt::Save {
-                        generation,
-                        previous_state,
-                        rx,
-                    });
-                    None
-                }
-                Err(TryRecvError::Disconnected) => {
+                ),
+                WorkerAnswer::Stopped => {
                     self.fail_setup(
                         service,
                         generation,
                         previous_state,
                         format!("{} setup stopped unexpectedly; retry", service.name()),
                     );
-                    Some(R::default())
+                    R::default()
                 }
-            },
-            RunningAttempt::Test { rx } => match rx.try_recv() {
-                Ok(Ok(())) => {
-                    self.flash(
+            }),
+            (Some(RunningAttempt::Test { .. }), _, Some(answer)) => {
+                match answer {
+                    WorkerAnswer::Answered(Ok(())) => self.flash(
                         format!("{} setup checks out", service.name()),
                         ToastSeverity::Success,
-                    );
-                    Some(R::default())
-                }
-                Ok(Err(message)) => {
-                    self.flash(message, ToastSeverity::Warning);
-                    Some(R::default())
-                }
-                Err(TryRecvError::Empty) => {
-                    slot(&mut self.setup).attempt = Some(RunningAttempt::Test { rx });
-                    None
-                }
-                Err(TryRecvError::Disconnected) => {
-                    self.flash(
+                    ),
+                    WorkerAnswer::Answered(Err(message)) => {
+                        self.flash(message, ToastSeverity::Warning);
+                    }
+                    WorkerAnswer::Stopped => self.flash(
                         format!("{} test stopped unexpectedly; retry", service.name()),
                         ToastSeverity::Warning,
-                    );
-                    Some(R::default())
+                    ),
                 }
-            },
+                Some(R::default())
+            }
+            (attempt, _, _) => {
+                slot(&mut self.setup).attempt = attempt;
+                None
+            }
         }
     }
 }

@@ -12,12 +12,61 @@ use mbv_ctrl::{
 };
 
 use super::disconnect::apply_disconnected_event;
+use crate::RemoteEvent;
+
+/// Where the reader path delivers what it reads. Each method returns false
+/// when the consumer has gone.
+pub(super) trait RemoteSink {
+    fn send_player(&self, event: PlayerEvent) -> bool;
+    /// Announces a changed stored status. A channel has no form for it, so
+    /// the channel sink drops it.
+    fn status_updated(&self) -> bool;
+}
+
+/// A channel consumer (`connect_endpoint`, `connect_follower`, test seams).
+impl RemoteSink for mpsc::Sender<PlayerEvent> {
+    fn send_player(&self, event: PlayerEvent) -> bool {
+        self.send(event).is_ok()
+    }
+
+    fn status_updated(&self) -> bool {
+        true
+    }
+}
+
+type Emitter = Box<dyn Fn(RemoteEvent) -> bool + Send>;
+
+/// The emitter of `RemotePlayer::connect_endpoint_with_sink`. Clones share
+/// one emitter; its lock is never held while the status lock is.
+#[derive(Clone)]
+pub(super) struct EventSink(Arc<Mutex<Emitter>>);
+
+impl EventSink {
+    pub(super) fn new(emit: impl Fn(RemoteEvent) -> bool + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Box::new(emit))))
+    }
+
+    fn emit(&self, event: RemoteEvent) -> bool {
+        let emit = self.0.lock().unwrap();
+        emit(event)
+    }
+}
+
+impl RemoteSink for EventSink {
+    fn send_player(&self, event: PlayerEvent) -> bool {
+        self.emit(RemoteEvent::Player(event))
+    }
+
+    fn status_updated(&self) -> bool {
+        self.emit(RemoteEvent::StatusUpdated)
+    }
+}
 
 pub(super) fn apply_ctrl_event(
     ev: CtrlEvent,
     status: &Arc<Mutex<PlayerStatus>>,
     unified_queue: &Arc<Mutex<Option<UnifiedQueueStateData>>>,
-    event_tx: &mpsc::Sender<PlayerEvent>,
+    event_tx: &impl RemoteSink,
     pending_playback: &Arc<Mutex<HashMap<u64, PlaybackIntent>>>,
     notify: bool,
 ) {
@@ -25,7 +74,7 @@ pub(super) fn apply_ctrl_event(
         CtrlEvent::Hello(_) => {
             tracing::warn!(name: "remote.daemon_protocol_hello.unexpected", target: "remote", "unexpected daemon protocol hello after negotiation");
         }
-        CtrlEvent::StatusOnly(s) => apply_status_only(s, status),
+        CtrlEvent::StatusOnly(s) => apply_status_only(s, status, event_tx, notify),
         CtrlEvent::Player(pe) => apply_player_event(pe, status, event_tx, notify),
         CtrlEvent::CommandRejected(reason) => {
             send_if_notifying(notify, event_tx, PlayerEvent::CommandRejected(reason));
@@ -166,7 +215,7 @@ pub(super) fn apply_ctrl_event(
 /// queue answer (design D10 of `add-filesystem-service`). This read loop keeps
 /// no share state, and neither shape's `Debug` form carries a token (design
 /// D7).
-fn forward_filesystem_share(ev: CtrlEvent, event_tx: &mpsc::Sender<PlayerEvent>, notify: bool) {
+fn forward_filesystem_share(ev: CtrlEvent, event_tx: &impl RemoteSink, notify: bool) {
     let event = match ev {
         CtrlEvent::FilesystemTracksShared { op, shares } => {
             PlayerEvent::FilesystemTracksShared { op, shares }
@@ -187,9 +236,9 @@ fn forward_filesystem_share(ev: CtrlEvent, event_tx: &mpsc::Sender<PlayerEvent>,
     send_if_notifying(notify, event_tx, event);
 }
 
-fn send_if_notifying(notify: bool, event_tx: &mpsc::Sender<PlayerEvent>, event: PlayerEvent) {
+fn send_if_notifying(notify: bool, event_tx: &impl RemoteSink, event: PlayerEvent) {
     if notify {
-        let _ = event_tx.send(event);
+        let _ = event_tx.send_player(event);
     }
 }
 
@@ -215,19 +264,34 @@ fn log_ignored_snapclient_setup_event() {
     tracing::debug!(name: "remote.snapclient_setup_event.ignored", target: "remote", "ignoring snapclient-setup answer event");
 }
 
-fn apply_status_only(s: PlayerStatus, status: &Arc<Mutex<PlayerStatus>>) {
-    let mut current = status.lock().unwrap();
-    let current_idx = current.current_idx;
-    let queue_len = current.queue_len;
-    *current = s;
-    current.current_idx = current_idx;
-    current.queue_len = queue_len;
+/// Stores `s` under the owner-confirmed `current_idx` and `queue_len`, which a
+/// status broadcast does not carry. Emits `StatusUpdated` only when the stored
+/// status changed: the Owner sends this on a timer even when nothing plays. The
+/// compare runs after the restore, and the lock is released before the emit.
+fn apply_status_only(
+    s: PlayerStatus,
+    status: &Arc<Mutex<PlayerStatus>>,
+    event_tx: &impl RemoteSink,
+    notify: bool,
+) {
+    let changed = {
+        let mut current = status.lock().unwrap();
+        let mut next = s;
+        next.current_idx = current.current_idx;
+        next.queue_len = current.queue_len;
+        let changed = *current != next;
+        *current = next;
+        changed
+    };
+    if changed && notify {
+        let _ = event_tx.status_updated();
+    }
 }
 
 fn apply_playback_intent_event(
     event: PlaybackIntentEvent,
     pending_playback: &Arc<Mutex<HashMap<u64, PlaybackIntent>>>,
-    event_tx: &mpsc::Sender<PlayerEvent>,
+    event_tx: &impl RemoteSink,
     notify: bool,
 ) {
     // A coalesced request is terminal for that request identity too;
@@ -241,7 +305,7 @@ fn apply_queue_op_result(
     outcome: QueueOpOutcome,
     status: &Arc<Mutex<PlayerStatus>>,
     unified_queue: &Arc<Mutex<Option<UnifiedQueueStateData>>>,
-    event_tx: &mpsc::Sender<PlayerEvent>,
+    event_tx: &impl RemoteSink,
     notify: bool,
 ) {
     if let mbv_ctrl::QueueOpOutcome::Applied(state) = &outcome {
@@ -253,7 +317,7 @@ fn apply_queue_op_result(
 pub(super) fn apply_player_event(
     event: PlayerEvent,
     status: &Arc<Mutex<PlayerStatus>>,
-    event_tx: &mpsc::Sender<PlayerEvent>,
+    event_tx: &impl RemoteSink,
     notify: bool,
 ) {
     match &event {
@@ -281,7 +345,7 @@ fn apply_unified_queue_state(
     mut unified: UnifiedQueueStateData,
     status: &Arc<Mutex<PlayerStatus>>,
     unified_queue: &Arc<Mutex<Option<UnifiedQueueStateData>>>,
-    event_tx: &mpsc::Sender<PlayerEvent>,
+    event_tx: &impl RemoteSink,
     notify: bool,
 ) {
     // Normalize the compatibility coordinates on the snapshot itself. Every
@@ -306,6 +370,6 @@ fn apply_unified_queue_state(
         // Emit the full unified state so the TUI can reconstruct the
         // canonical queue (tagged QueueItems, slot identity, active slot,
         // revision) without losing Feed entries or canonical order.
-        let _ = event_tx.send(PlayerEvent::UnifiedQueueUpdated(Box::new(unified)));
+        let _ = event_tx.send_player(PlayerEvent::UnifiedQueueUpdated(Box::new(unified)));
     }
 }

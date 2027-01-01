@@ -2,14 +2,14 @@
 //! the menu*). The open fact lives in a `LibraryState`, which needs a runtime, so
 //! each scenario runs in a mounted document, as the Search scope menu's tests do.
 
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 
 use dioxus_native::prelude::*;
 use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use super::tabs_menu_step;
 use crate::bridge::keys::{DomKey, DomModifiers};
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInputSender, test_input_channel};
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::state::LibraryState;
@@ -23,7 +23,7 @@ type Facts = Arc<Mutex<Vec<String>>>;
 type Scenario = fn(&LibraryState, &Facts);
 
 /// The root: creates the state once and runs the scenario in one effect.
-fn harness(props: (mpsc::Sender<CoreInput>, Facts, Scenario)) -> Element {
+fn harness(props: (CoreInputSender, Facts, Scenario)) -> Element {
     let (sender, facts, scenario) = props;
     let state = use_hook(move || {
         let clock: Arc<dyn Clock> = Arc::new(RecordingClock::new());
@@ -42,7 +42,7 @@ fn harness(props: (mpsc::Sender<CoreInput>, Facts, Scenario)) -> Element {
 
 /// Run one scenario and return the facts it recorded.
 fn run(scenario: Scenario) -> Vec<String> {
-    let (sender, _receiver) = mpsc::channel::<CoreInput>();
+    let (sender, _receiver) = test_input_channel();
     let facts: Facts = Arc::new(Mutex::new(Vec::new()));
     let mut doc = DioxusDocument::new(
         VirtualDom::new_with_props(harness, (sender, Arc::clone(&facts), scenario)),

@@ -5,10 +5,10 @@
 //! unrelated re-render in between. The picture itself is design D9's: no test
 //! starts an mpv core or opens a window.
 
+use crate::core_thread::test_input_channel;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 
 use blitz_dom::Document as _;
 use blitz_dom::LocalName;
@@ -22,7 +22,7 @@ use crate::art::GuiArtRef;
 use crate::bridge::frame::playback::{
     GuiPlayerControls, GuiQueuePlayback, GuiTransportAvailability,
 };
-use crate::core_thread::CoreInput;
+use crate::core_thread::{CoreInputSender, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, FiredTimers, RecordingClock};
 use crate::window::components::art_image::ArtEvents;
@@ -69,7 +69,7 @@ type FixtureHandles = (Sections, Option<VideoStage>, Signal<Option<f32>>);
 struct RootProps {
     props: PanelProps,
     handle: Rc<RefCell<Option<FixtureHandles>>>,
-    core: Sender<CoreInput>,
+    core: CoreInputSender,
 }
 
 /// The root: the contexts the panel reads, as the window's root provides them,
@@ -149,14 +149,14 @@ struct Fixture {
     stage: Option<VideoStage>,
     _aspect: Signal<Option<f32>>,
     _sections: Sections,
-    _core: Receiver<CoreInput>,
+    _core: TestInputReceiver,
 }
 
 impl Fixture {
     /// Build the panel over a 640 × 900 viewport and resolve its layout, so the
     /// media box is the laid-out one.
     fn built(props: PanelProps) -> Self {
-        let (core, receiver) = channel();
+        let (core, receiver) = test_input_channel();
         let handle = Rc::new(RefCell::new(None));
         let mut doc = DioxusDocument::new(
             VirtualDom::new_with_props(

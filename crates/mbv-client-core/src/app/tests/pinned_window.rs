@@ -76,8 +76,8 @@ fn the_report_is_not_sent_when_attached_to_a_peer_with_no_home_link() {
 #[test]
 fn a_drained_toggle_is_the_neutral_client_fact() {
     let mut app = make_app_stub();
-    app.deferred_player_events
-        .push_back(PlayerEvent::TogglePinnedWindow);
+    let (events, _) = app.link_senders_for_test();
+    events.send(PlayerEvent::TogglePinnedWindow).unwrap();
 
     assert_eq!(
         app.drain_player_event(),

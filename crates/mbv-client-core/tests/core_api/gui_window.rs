@@ -3,6 +3,7 @@
 //! Owner's refusal of a second window ends the run through the quit edge with
 //! nothing shown. The window's own presentation of both is the GUI Client's.
 
+use mbv_client_core::LinkEventSender;
 use mbv_client_core::config::TestStateDirGuard;
 use mbv_client_core::{
     App, QUIT_REQUESTED, WindowFocusRequest, inject_local_events,
@@ -14,7 +15,7 @@ use std::sync::atomic::Ordering;
 
 /// An `App` attached to a local Owner, with the channel its player events
 /// arrive on.
-fn app_with_player_events() -> (App, std::sync::mpsc::Sender<PlayerEvent>) {
+fn app_with_player_events() -> (App, LinkEventSender) {
     let (mut app, _cmd_rx) =
         make_local_daemon_app_stub_with_cmd_rx_and_compat(Vec::new(), CtrlCompatibility::current());
     let events = inject_local_events(&mut app);

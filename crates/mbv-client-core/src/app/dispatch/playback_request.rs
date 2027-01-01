@@ -8,6 +8,7 @@ use crate::app::dispatch::action::{AppCommand, PanelIntent};
 use mbv_ui_msg::PlaybackRequest;
 
 impl App {
+    #[must_use]
     pub fn slotless_playback_title_parts(&self) -> Option<mbv_queue::PlaybackTitleParts> {
         let now_playing = self.emby_session_now_playing()?;
         let title = now_playing.name.clone();

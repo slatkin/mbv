@@ -59,6 +59,10 @@ mbv-keybinds = { path = "../mbv-keybinds" }
 mbv-music-model = { path = "../mbv-music-model" }
 mbv-queue = { path = "../mbv-queue" }
 mbv-remote-player = { path = "../mbv-remote-player" }
+# The Snapcast screen's frame reads the Snapserver snapshot and its display
+# labels and controls straight from the server's objects (`add-snapcast-service`
+# design D8).
+mbv-snapcast = { path = "../mbv-snapcast" }
 mbv-surfaces = { path = "../mbv-surfaces" }
 mbv-text = { path = "../mbv-text" }
 mbv-theme = { path = "../mbv-theme" }

@@ -1,6 +1,9 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
-use crate::app::state::service_setup::{SetupCompletion, SetupService};
+use crate::app::inbox::AppEvent;
+use crate::app::state::service_setup::{
+    CompletionGuard, ServiceSetupEvent, SetupCompletion, SetupService,
+};
 use mbv_core::service_runtime::ServiceState;
 
 impl App {
@@ -43,11 +46,16 @@ impl App {
         generation: mbv_core::service_runtime::SetupGeneration,
     ) {
         self.start_audiobookshelf_socket(generation);
-        self.setup.audiobookshelf_catalog_rx = Some(
-            crate::app::dispatch::session::service_startup::start_audiobookshelf_catalog(
-                self.config.lock().unwrap().clone(),
-                generation,
-            ),
+        let (in_flight, guard) = CompletionGuard::issue(
+            self.inbox.sender(),
+            generation,
+            ServiceSetupEvent::AudiobookshelfCatalog,
+        );
+        self.setup.audiobookshelf_catalog_rx = Some(in_flight);
+        crate::app::dispatch::session::service_startup::start_audiobookshelf_catalog(
+            self.config.lock().unwrap().clone(),
+            generation,
+            guard,
         );
     }
 
@@ -244,20 +252,22 @@ impl App {
         let Some(url) = mbv_audiobookshelf::socket::socket_url(&setup.server_url) else {
             return;
         };
-        let (event_tx, rx) = std::sync::mpsc::channel();
-        self.audiobookshelf_socket_tx = Some(mbv_audiobookshelf::socket::start(url, key, event_tx));
-        self.audiobookshelf_socket_rx = rx;
+        let tag = self.audiobookshelf_socket_tag;
+        let sender = self.inbox.sender();
+        self.audiobookshelf_socket_tx =
+            Some(mbv_audiobookshelf::socket::start(url, key, move |event| {
+                sender.send(AppEvent::AudiobookshelfSocket { tag, event })
+            }));
         self.audiobookshelf_socket_generation = Some(generation);
     }
 
-    /// Shut down the Audiobookshelf Socket.IO connection (if any) and
-    /// replace the receiver with a dummy so the drain loop has no effect.
+    /// Shut down the Audiobookshelf Socket.IO connection (if any) and move
+    /// the socket tag on, so its buffered events are ignored.
     pub(in crate::app) fn stop_audiobookshelf_socket(&mut self) {
         if let Some(tx) = self.audiobookshelf_socket_tx.take() {
             let _ = tx.send(());
         }
-        let (_, rx) = std::sync::mpsc::channel();
-        self.audiobookshelf_socket_rx = rx;
+        self.audiobookshelf_socket_tag += 1;
         self.audiobookshelf_socket_generation = None;
     }
 
@@ -349,7 +359,7 @@ impl App {
             finished: progress.is_finished,
         };
         let result = {
-            let (player, _) = self.queue_link(crate::app::QueueLink::Local);
+            let player = self.queue_link(crate::app::QueueLink::Local);
             player.remote().send_queue_op(
                 mbv_remote_player::QueueOp::ApplyProgress {
                     updates: vec![update],

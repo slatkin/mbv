@@ -62,6 +62,12 @@ impl ToastList {
         self.entries.last()
     }
 
+    /// The earliest end of any entry, expired or not: an end that has passed
+    /// stays armed until `expire` drops the entry.
+    pub(in crate::app) fn next_expiry(&self) -> Option<Instant> {
+        self.entries.iter().map(|entry| entry.expires).min()
+    }
+
     /// Drops the toasts whose duration has run out at `now`.
     pub(in crate::app) fn expire(&mut self, now: Instant) {
         self.entries.retain(|entry| entry.expires > now);

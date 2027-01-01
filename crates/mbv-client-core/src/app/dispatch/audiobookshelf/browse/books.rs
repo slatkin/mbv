@@ -91,7 +91,7 @@ impl App {
             request,
             library_id,
             0,
-            self.channels.lib_tx.clone(),
+            self.inbox.library_sender(),
         );
         // Refetch the selected book's detail without dropping its published
         // presentation; the old detail stays until the fresh result lands.

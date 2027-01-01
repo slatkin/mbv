@@ -8,6 +8,7 @@ use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup;
 use crate::app::state::playback::HomeContent;
+use crate::app::state::service_setup::{CompletionGuard, ServiceSetupEvent};
 use mbv_config::Service;
 use mbv_ui_model::feed::IdleFeed;
 use std::time::Instant;
@@ -49,8 +50,13 @@ impl App {
         let config = self.config.lock().unwrap().clone();
         if config.service_enabled(Service::Emby) {
             if let Some(request) = self.setup.emby_startup_request.take() {
-                self.setup.emby_startup_rx =
-                    Some(service_startup::start(request.config, request.generation));
+                let (in_flight, guard) = CompletionGuard::issue(
+                    self.inbox.sender(),
+                    request.generation,
+                    ServiceSetupEvent::EmbyStartup,
+                );
+                self.setup.emby_startup_rx = Some(in_flight);
+                service_startup::start(request.config, request.generation, guard);
             } else if self.emby_runtime.committed.is_some()
                 && config
                     .emby_setup
@@ -60,10 +66,13 @@ impl App {
                 // An attached launch built its Emby client from the saved
                 // credential and ran no startup worker, so the account name
                 // the settings page shows is read here.
-                self.setup.emby_account_name_rx = Some(service_startup::start_account_name(
-                    config.clone(),
+                let (in_flight, guard) = CompletionGuard::issue(
+                    self.inbox.sender(),
                     self.emby_runtime.generation(),
-                ));
+                    ServiceSetupEvent::EmbyAccountName,
+                );
+                self.setup.emby_account_name_rx = Some(in_flight);
+                service_startup::start_account_name(config.clone(), guard);
             }
         } else {
             self.setup.emby_startup_request = None;
@@ -71,10 +80,13 @@ impl App {
         }
         if config.service_enabled(Service::Audiobookshelf) {
             if let Some(request) = self.setup.audiobookshelf_startup_request.take() {
-                self.setup.audiobookshelf_startup_rx = Some(service_startup::start_audiobookshelf(
-                    request.config,
+                let (in_flight, guard) = CompletionGuard::issue(
+                    self.inbox.sender(),
                     request.generation,
-                ));
+                    ServiceSetupEvent::AudiobookshelfStartup,
+                );
+                self.setup.audiobookshelf_startup_rx = Some(in_flight);
+                service_startup::start_audiobookshelf(request.config, request.generation, guard);
             }
         } else {
             self.setup.audiobookshelf_startup_request = None;
@@ -86,10 +98,13 @@ impl App {
         // and credential kept (task 8.4).
         if config.service_enabled(Service::Subsonic) {
             if let Some(request) = self.setup.subsonic_startup_request.take() {
-                self.setup.subsonic_startup_rx = Some(service_startup::start_subsonic_startup(
-                    request.config,
+                let (in_flight, guard) = CompletionGuard::issue(
+                    self.inbox.sender(),
                     request.generation,
-                ));
+                    ServiceSetupEvent::SubsonicStartup,
+                );
+                self.setup.subsonic_startup_rx = Some(in_flight);
+                service_startup::start_subsonic_startup(request.config, request.generation, guard);
             }
         } else {
             self.setup.subsonic_startup_request = None;
@@ -102,10 +117,13 @@ impl App {
         // and credential kept.
         if config.service_enabled(Service::Opds) {
             if let Some(request) = self.setup.opds_startup_request.take() {
-                self.setup.opds_startup_rx = Some(service_startup::start_opds_startup(
-                    request.config,
+                let (in_flight, guard) = CompletionGuard::issue(
+                    self.inbox.sender(),
                     request.generation,
-                ));
+                    ServiceSetupEvent::OpdsStartup,
+                );
+                self.setup.opds_startup_rx = Some(in_flight);
+                service_startup::start_opds_startup(request.config, request.generation, guard);
             }
         } else {
             self.setup.opds_startup_request = None;
@@ -225,11 +243,11 @@ impl App {
         self.spawn_cast_discovery();
     }
 
-    /// Request the playback-target discovery for the next tick, or start it
+    /// Request the playback-target discovery for the next step, or start it
     /// now when an Emby client already exists. The GUI Client's own open
     /// gestures (the header chooser, the Settings Sessions section) use it
     /// rather than the start above: they run at attach time too, and a start
-    /// with no Emby client yet would leave neither half running. The tick
+    /// with no Emby client yet would leave neither half running. The step
     /// retries the request until a client exists, so the charge always lands
     /// once, never stacked (the two spawns hold their in-flight guards).
     pub fn request_playback_target_refresh(&mut self) {
@@ -237,7 +255,7 @@ impl App {
         self.start_pending_playback_target_refresh();
     }
 
-    /// Whether a playback-target refresh waits for a tick that has an Emby
+    /// Whether a playback-target refresh waits for a step that has an Emby
     /// client.
     #[must_use]
     pub fn playback_target_refresh_pending(&self) -> bool {
@@ -245,7 +263,7 @@ impl App {
     }
 
     /// Start a requested discovery now that an Emby client exists, and clear
-    /// the request. Called each tick; a request with no client stays pending.
+    /// the request. Called each step; a request with no client stays pending.
     pub(in crate::app) fn start_pending_playback_target_refresh(&mut self) {
         if !self.pending_playback_target_refresh || self.emby_snapshot().is_none() {
             return;

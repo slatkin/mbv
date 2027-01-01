@@ -1,11 +1,10 @@
 use crate::app::AudiobookshelfEvent;
-use crate::app::state::service_setup::Worker;
+use crate::app::state::service_setup::CompletionGuard;
 use mbv_audiobookshelf::{AudiobookshelfClient, ProgressFinishedUpdate};
 use mbv_config::load_service_secret;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::ServiceKind;
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
-use std::sync::mpsc;
 
 #[derive(Debug)]
 pub(crate) struct AudiobookshelfCompletion {
@@ -84,8 +83,8 @@ pub(in crate::app) fn audiobookshelf_setup_and_key(
 pub(in crate::app) fn start_audiobookshelf_catalog(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> Worker<AudiobookshelfCatalogCompletion> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<AudiobookshelfCatalogCompletion>,
+) {
     std::thread::spawn(move || {
         let result = audiobookshelf_client(&config).and_then(|(client, key)| {
             let libraries =
@@ -96,9 +95,8 @@ pub(in crate::app) fn start_audiobookshelf_catalog(
                 client.book_progress_bounded(&key, AudiobookshelfClient::REQUEST_HARD_BOUND)?;
             Ok((libraries, progress, book_progress))
         });
-        let _ = tx.send(AudiobookshelfCatalogCompletion { generation, result });
+        guard.answer(AudiobookshelfCatalogCompletion { generation, result });
     });
-    Worker { generation, rx }
 }
 
 /// Mark worker (standard-media-context-menus design D5): one target sends a
@@ -111,8 +109,8 @@ pub(in crate::app) fn start_audiobookshelf_mark(
     generation: SetupGeneration,
     targets: Vec<AudiobookshelfMenuTarget>,
     finished: bool,
-) -> Worker<AudiobookshelfMarkCompletion> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<AudiobookshelfMarkCompletion>,
+) {
     std::thread::spawn(move || {
         let result = AudiobookshelfClient::new(&setup.server_url).and_then(|client| {
             if let [target] = targets.as_slice() {
@@ -164,14 +162,13 @@ pub(in crate::app) fn start_audiobookshelf_mark(
                 )
             }
         });
-        let _ = tx.send(AudiobookshelfMarkCompletion {
+        guard.answer(AudiobookshelfMarkCompletion {
             generation,
             targets,
             finished,
             result,
         });
     });
-    Worker { generation, rx }
 }
 
 pub(in crate::app) fn start_audiobookshelf_shows(
@@ -180,7 +177,7 @@ pub(in crate::app) fn start_audiobookshelf_shows(
     request: u64,
     library_id: String,
     page: usize,
-    tx: mpsc::Sender<crate::app::state::events::LibEvent>,
+    tx: crate::app::inbox::FamilySender<crate::app::state::events::LibEvent>,
 ) {
     const PAGE_LIMIT: usize = 20;
     std::thread::spawn(move || {
@@ -212,7 +209,7 @@ pub(in crate::app) fn start_audiobookshelf_books(
     request: u64,
     library_id: String,
     page: usize,
-    tx: mpsc::Sender<crate::app::state::events::LibEvent>,
+    tx: crate::app::inbox::FamilySender<crate::app::state::events::LibEvent>,
 ) {
     const PAGE_LIMIT: usize = 20;
     std::thread::spawn(move || {
@@ -239,11 +236,11 @@ pub(in crate::app) fn start_audiobookshelf_books(
 /// Fetches one podcast library's `/personalized` shelves and reports
 /// `LibEvent::Audiobookshelf(AudiobookshelfEvent::ShelfFetched)`. The Podcasts destination's Latest
 /// snapshot is built from the `Newest Episodes` shelf in the result.
-pub fn start_audiobookshelf_shelves(
+pub(in crate::app) fn start_audiobookshelf_shelves(
     config: crate::app::config::Config,
     generation: SetupGeneration,
     library_id: String,
-    tx: mpsc::Sender<crate::app::state::events::LibEvent>,
+    tx: crate::app::inbox::FamilySender<crate::app::state::events::LibEvent>,
 ) {
     std::thread::spawn(move || {
         let result = audiobookshelf_client(&config).and_then(|(client, key)| {
@@ -262,15 +259,14 @@ pub fn start_audiobookshelf_shelves(
 pub(in crate::app) fn start_audiobookshelf(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> Worker<AudiobookshelfCompletion> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<AudiobookshelfCompletion>,
+) {
     std::thread::spawn(move || {
         let result = audiobookshelf_client(&config).and_then(|(client, key)| {
             client.me_bounded(&key, AudiobookshelfClient::REQUEST_HARD_BOUND)
         });
-        let _ = tx.send(AudiobookshelfCompletion { generation, result });
+        guard.answer(AudiobookshelfCompletion { generation, result });
     });
-    Worker { generation, rx }
 }
 
 /// The answer of an Audiobookshelf setup Test (the Service page's Test
@@ -279,8 +275,8 @@ pub(in crate::app) fn start_audiobookshelf(
 pub(in crate::app) fn start_audiobookshelf_setup_test(
     server_url: String,
     api_key: String,
-) -> mpsc::Receiver<Result<(), String>> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<Result<(), String>>,
+) {
     std::thread::spawn(move || {
         let result = mbv_audiobookshelf::AudiobookshelfClient::validate_setup_bounded(
             &server_url,
@@ -291,9 +287,8 @@ pub(in crate::app) fn start_audiobookshelf_setup_test(
             drop(candidate);
         })
         .map_err(|error| error.to_string());
-        let _ = tx.send(result);
+        guard.answer(result);
     });
-    rx
 }
 
 /// The Save's validation: the typed values checked against the Service, whose
@@ -302,9 +297,10 @@ pub(in crate::app) fn start_audiobookshelf_setup_test(
 pub(in crate::app) fn start_audiobookshelf_setup(
     server_url: String,
     api_key: String,
-) -> mpsc::Receiver<Result<AudiobookshelfValidatedCandidate, mbv_audiobookshelf::AudiobookshelfError>>
-{
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<
+        Result<AudiobookshelfValidatedCandidate, mbv_audiobookshelf::AudiobookshelfError>,
+    >,
+) {
     std::thread::spawn(move || {
         let result = mbv_audiobookshelf::AudiobookshelfClient::validate_setup_bounded(
             &server_url,
@@ -319,9 +315,8 @@ pub(in crate::app) fn start_audiobookshelf_setup(
                 api_key,
             }
         });
-        let _ = tx.send(result);
+        guard.answer(result);
     });
-    rx
 }
 
 pub(in crate::app) fn classify_audiobookshelf_failure(
