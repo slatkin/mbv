@@ -7,6 +7,7 @@
 //! keeps that file within its line ceiling.
 
 use super::App;
+use crate::app::AppEventSender;
 
 impl App {
     /// The shared wake handle this `App` hands to the Client core
@@ -15,6 +16,14 @@ impl App {
     #[must_use]
     pub fn client_waker(&self) -> crate::app::ClientWaker {
         self.client_waker.clone()
+    }
+
+    /// A clone of the mailbox sender a Client's input queue wakes the core
+    /// thread through (design D3 of `event-driven-core-mailbox`). The wake
+    /// lands on this `App`'s mailbox, the channel the core thread waits on.
+    #[must_use]
+    pub fn client_input_sender(&self) -> AppEventSender {
+        self.inbox.sender()
     }
 
     /// The sender a GUI Library fetch worker clones (design D5 of

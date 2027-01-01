@@ -93,9 +93,11 @@ impl EventReport {
 
 impl App {
     /// Moves every ready event from the mailbox to the back of `deferred`, in
-    /// arrival order. The phases read from `deferred`.
+    /// arrival order, and drops each client-input wake (`ClientInput`): the
+    /// input phase reads the Client queue in full. The phases read from
+    /// `deferred`.
     pub fn collect_ready_events(&mut self) {
-        self.inbox.collect_ready();
+        self.inbox.collect_step_ready();
     }
 
     /// The Owner phase. It runs the `ServiceSetup` work (the startup workers and

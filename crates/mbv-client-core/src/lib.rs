@@ -18,9 +18,9 @@ mod app;
 pub mod forms;
 
 pub use self::app::{
-    App, AppCommand, AttachedTargetKind, AudioOutputAvailability, CLIENT_IDLE_CADENCE,
-    CardImageDrain, ClientCore, ClientLifecycle, ClientTickHost, ClientWaker, Command,
-    DeadlineReport, EventOrigin, EventReport, FooterPill, HomeContent, HomeEventDrain,
+    App, AppCommand, AppEventSender, AttachedTargetKind, AudioOutputAvailability,
+    CLIENT_IDLE_CADENCE, CardImageDrain, ClientCore, ClientLifecycle, ClientTickHost, ClientWaker,
+    Command, DeadlineReport, EventOrigin, EventReport, FooterPill, HomeContent, HomeEventDrain,
     NavigationIntent, NowPlayingMediaKind, OverlayFocus, PanelIntent, PlayOrigin, PlaybackIntent,
     PlaybackTargetChoice, PlayerEventDrain, QueueCardArtwork, QueueEndOffsets,
     QueueFooterProjection, QueuePlaybackProjection, QueueSummaryProjection, QueueSurfaceProjection,

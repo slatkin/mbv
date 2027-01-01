@@ -84,18 +84,30 @@ pub(in crate::app) enum AppEvent {
     },
     /// The answer of one one-shot setup or startup worker.
     ServiceSetup(ServiceSetupEvent),
+    /// The window pushed an input into the Client's queue. It carries no
+    /// payload: the core thread reads the whole queue when it runs its input
+    /// phase. A step drops this wake (design D3 of `event-driven-core-mailbox`).
+    ClientInput,
 }
 
 /// A cloneable handle onto the mailbox. `send` returns `false` only when the
 /// receiving `App` is gone.
 #[derive(Clone, Debug)]
-pub(in crate::app) struct AppEventSender {
+pub struct AppEventSender {
     tx: mpsc::Sender<AppEvent>,
 }
 
 impl AppEventSender {
     pub(in crate::app) fn send(&self, event: AppEvent) -> bool {
         self.tx.send(event).is_ok()
+    }
+
+    /// Wake the core thread so it reads the Client's input queue (design D3 of
+    /// `event-driven-core-mailbox`). Returns `false` only when the receiving
+    /// `App` is gone.
+    #[must_use]
+    pub fn wake_client_input(&self) -> bool {
+        self.send(AppEvent::ClientInput)
     }
 }
 
@@ -462,6 +474,15 @@ impl AppInbox {
         while let Ok(event) = self.rx.try_recv() {
             self.deferred.push_back(event);
         }
+    }
+
+    /// Move every ready event to `deferred`, then drop each `ClientInput` among
+    /// them. The step's input phase reads the whole Client queue, so a wake
+    /// the step meets has no work left.
+    pub(in crate::app) fn collect_step_ready(&mut self) {
+        self.collect_ready();
+        self.deferred
+            .retain(|event| !matches!(event, AppEvent::ClientInput));
     }
 }
 
