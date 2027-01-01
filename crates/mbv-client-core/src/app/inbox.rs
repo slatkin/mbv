@@ -5,6 +5,7 @@
 //! `deferred`, then takes the first event of the wanted kind. Events of one
 //! kind keep their order, and an event of another kind is never dropped.
 
+mod deadlines;
 mod service_setup;
 
 use crate::app::state::events::{LibEvent, SessionEvent};

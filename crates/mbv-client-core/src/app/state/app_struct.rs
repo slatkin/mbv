@@ -423,8 +423,12 @@ pub struct App {
     pub(in crate::app) use_nerd_fonts: bool,
     pub(in crate::app) indicator_style: mbv_ui_model::indicators::IndicatorStyle,
     pub(in crate::app) ws_send_tx: Option<mbv_ws::WsSender>,
-    pub(in crate::app) last_keepalive: Instant,
     pub(in crate::app) last_capabilities: Instant,
+    /// Whether a due-deadline pass already handed out the current navigation-idle
+    /// opening. `stamp_navigation` clears it.
+    pub(in crate::app) navigation_idle_reported: bool,
+    /// When a due-deadline pass last checked the interrupted art retries.
+    pub(in crate::app) last_art_retry_checked: Instant,
     /// The current Player owner's active playback output, mirrored from the
     /// last `CtrlEvent::PlaybackOutput`. It is
     /// per-owner-connection state like `ctrl_compatibility`: `None` until the

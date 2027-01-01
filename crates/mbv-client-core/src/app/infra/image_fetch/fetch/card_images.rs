@@ -160,6 +160,7 @@ impl App {
 
     pub fn stamp_navigation(&mut self) {
         self.last_nav_at = Instant::now();
+        self.navigation_idle_reported = false;
     }
 
     pub fn fetch_list_card_image_when_idle(

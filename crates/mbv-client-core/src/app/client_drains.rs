@@ -447,40 +447,15 @@ impl App {
         had_events
     }
 
-    /// Periodic maintenance between ticks: delayed settings save, websocket
-    /// keepalive, capability refresh, and the window video route the local
-    /// Owner link holds.
+    /// Periodic maintenance between ticks: the due deadlines at the wall clock
+    /// (see [`App::run_due_deadlines`]). The WebSocket keepalive is no longer
+    /// sent here; `mbv-ws` sends it.
     ///
     /// # Panics
     ///
     /// Panics while saving when the configuration lock is poisoned: a writer
     /// panicked holding it, and the cached configuration cannot be trusted.
     pub fn run_periodic_maintenance(&mut self) {
-        // A re-attached Owner link holds no route offer, so the state this
-        // Client last sent is re-stated here, and the setting and the peer's
-        // capability stay the only gates (`add-gui-inline-video` design D7).
-        self.sync_window_video_route_offer();
-        if let Some(at) = self.settings_save_at
-            && Instant::now() >= at
-        {
-            let cfg = self.config.lock().unwrap().clone();
-            crate::app::config::save_config_with_ui(&cfg, &self.ui_config_snapshot());
-            self.settings_save_at = None;
-        }
-
-        // Keep this session visible to other Emby clients
-        if let Some(ref tx) = self.ws_send_tx
-            && self.last_keepalive.elapsed() >= Duration::from_secs(30)
-        {
-            let _ = tx.send_text("{\"MessageType\":\"KeepAlive\"}".to_string());
-            self.last_keepalive = Instant::now();
-        }
-        if self.ws_send_tx.is_some() && self.last_capabilities.elapsed() >= Duration::from_secs(600)
-        {
-            if let Some(client) = self.emby_snapshot() {
-                std::thread::spawn(move || client.register_capabilities());
-            }
-            self.last_capabilities = Instant::now();
-        }
+        self.run_due_deadlines(Instant::now());
     }
 }
