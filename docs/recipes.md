@@ -58,8 +58,9 @@ or for a new field on an existing message.
    `crates/mbv-remote-player/src/connect.rs` and map it to a `PlayerEvent`.
    Handle the `PlayerEvent` in the core dispatch
    (`dispatch/session/player_event.rs` in the core). Give it an exhaustive arm
-   or a documented no-op. The GUI Client drains the same `App`-side handling
-   through `ClientCore::tick` (`crates/mbv-gui/src/core_thread.rs`).
+   or a documented no-op. The GUI Client runs the same `App`-side handling in
+   its step's Owner phase (`CoreThread::step` in
+   `crates/mbv-gui/src/core_thread/step.rs`).
    *Proof:* `cargo check -p mbv-client-core -p mbv-gui`.
 7. **Packaged `mbvd` parity.** `mbvd` runs the `mbv-daemon` library, so step 5
    covers its Owner path. `crates/mbvd` decodes and reconciles the Emby

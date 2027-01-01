@@ -22,7 +22,7 @@ questions the core cannot decide.
   including `panel_collapsed` and `queue_folded`, while the shown-entry state
   stays in the core. `GuiCore` is defined beside the `app` module but outside
   it, so the crate split moves no definition. The GUI's `CoreThread` holds
-  the `GuiCore` and keeps its `ClientTickHost` implementation. Preferences
+  the `GuiCore` and runs its own step over it. Preferences
   split the same way: the core writes only the keys it owns, and each Client
   reads its own keys at start and writes them through `save_client_pref`.
   The file format and every key name stay as they are.
@@ -40,12 +40,12 @@ questions the core cannot decide.
   `ClientLibraryEffect`s of one event and applies them through the seam in
   the same order as before, and the TUI passes `None`.
 - **Client-only events leave the shared event enum.** The GUI fetch results
-  are no longer variants the core carries. The workers report a
-  `GuiClientEvent` on a channel, and the shared tick drains it through a
-  `drain_client_events` hook on `ClientTickHost`, after the library-event
-  drain. The GUI implementation drains the channel; the TUI implementation
-  is a documented no-op that returns `false`. A landed fetch wakes the tick
-  through the same `ClientWaker` the other channels use.
+  are no longer variants the core carries. The workers send an `AppEvent` of
+  the `ClientLibraryFetch` variant into the App's one mailbox, and the GUI's
+  step drains the staged events after the library-event drain, recording
+  `EventOrigin::ClientLibraryFetch`. A Client that keeps no such store drains
+  nothing. A landed fetch reaches the core thread through the same mailbox
+  every other event uses.
 - **Shared signatures carry no terminal cell and no router field.** The core
   builds a context menu's entries and target; each Client places it. No core
   function takes a pointer cell and no core state stores one:
@@ -130,9 +130,8 @@ capability flag — keeps every step small.
   toolkit in its signatures or state. The compiler, not review, holds the
   boundary: a GUI call from the core is a missing arm or a missing seam, and
   a Client kind is a missing capability fact.
-- A third Client attaches by building its own `ClientCapabilities`, passing
-  `None` where it has no library stores, and implementing
-  `drain_client_events` as a no-op. It changes no core code.
+- A third Client attaches by building its own `ClientCapabilities` and passing
+  `None` where it has no library stores. It changes no core code.
 - The GUI reads the shown entry through a core read method, so the
   [ADR 0041](0041-gui-shows-one-entry-per-queue.md) chooser rule and the
   Owner-projection fallback keep their authority in the core.
@@ -148,3 +147,14 @@ capability flag — keeps every step small.
   as the GUI's key target, which the neutral router entry serves, and
   [ADR 0046](0046-the-tui-client-lives-in-its-own-repository.md) moves the
   TUI Client to its own repository.
+
+## Amendments
+
+- 2027-01-01: The GUI's `CoreThread` no longer implements a trait over the
+  `App`. It runs its own step, which waits for an event, an input, or the App's
+  next armed deadline, and it drains every event a worker reports from the
+  App's one mailbox. The composition rule stands: `GuiCore` holds the `App` and
+  the GUI's own state, the Client-owned stores seam is `ClientLibraryStores`,
+  and the capability facts decide the differences between Clients. The GUI's
+  step is [ADR 0038](0038-gui-window-receives-change-driven-sections.md)'s
+  subject.

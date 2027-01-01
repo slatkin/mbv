@@ -30,7 +30,7 @@ The root `Cargo.toml` is a virtual workspace: it holds no package and no
 ```
 crates/
 ├── mbv-client-core/     # The Client core: App, dispatch, neutral state and events, the one
-│                        #   Keyboard Router, the Client tick, Owner find/start/attach. No
+│                        #   Keyboard Router, the App's step, Owner find/start/attach. No
 │                        #   terminal or GUI toolkit in its dependency graph
 ├── mbv-gui/             # GUI Client, binary `mbv`: Dioxus Native over Blitz (ADR 0039);
 │                        #   outside default-members
@@ -67,7 +67,7 @@ crates/
 
 `crates/mbv-client-core/` is the shared core. It holds `App` and the
 shell-free domain: dispatch, neutral state and events, the Keyboard Router, the
-Client tick, and the Client-side Owner find, start, and attach. A Client reads
+App's step, and the Client-side Owner find, start, and attach. A Client reads
 and changes `App` only through `pub` methods, and the core names no Client
 (ADR 0042, ADR 0043).
 
