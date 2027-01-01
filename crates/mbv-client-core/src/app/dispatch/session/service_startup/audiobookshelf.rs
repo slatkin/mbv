@@ -5,7 +5,6 @@ use mbv_config::load_service_secret;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::ServiceKind;
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
-use std::sync::mpsc;
 
 #[derive(Debug)]
 pub(crate) struct AudiobookshelfCompletion {
@@ -276,8 +275,8 @@ pub(in crate::app) fn start_audiobookshelf(
 pub(in crate::app) fn start_audiobookshelf_setup_test(
     server_url: String,
     api_key: String,
-) -> mpsc::Receiver<Result<(), String>> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<Result<(), String>>,
+) {
     std::thread::spawn(move || {
         let result = mbv_audiobookshelf::AudiobookshelfClient::validate_setup_bounded(
             &server_url,
@@ -288,9 +287,8 @@ pub(in crate::app) fn start_audiobookshelf_setup_test(
             drop(candidate);
         })
         .map_err(|error| error.to_string());
-        let _ = tx.send(result);
+        guard.answer(result);
     });
-    rx
 }
 
 /// The Save's validation: the typed values checked against the Service, whose
@@ -299,9 +297,10 @@ pub(in crate::app) fn start_audiobookshelf_setup_test(
 pub(in crate::app) fn start_audiobookshelf_setup(
     server_url: String,
     api_key: String,
-) -> mpsc::Receiver<Result<AudiobookshelfValidatedCandidate, mbv_audiobookshelf::AudiobookshelfError>>
-{
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<
+        Result<AudiobookshelfValidatedCandidate, mbv_audiobookshelf::AudiobookshelfError>,
+    >,
+) {
     std::thread::spawn(move || {
         let result = mbv_audiobookshelf::AudiobookshelfClient::validate_setup_bounded(
             &server_url,
@@ -316,9 +315,8 @@ pub(in crate::app) fn start_audiobookshelf_setup(
                 api_key,
             }
         });
-        let _ = tx.send(result);
+        guard.answer(result);
     });
-    rx
 }
 
 pub(in crate::app) fn classify_audiobookshelf_failure(

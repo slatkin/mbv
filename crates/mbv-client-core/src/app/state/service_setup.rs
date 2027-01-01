@@ -5,12 +5,11 @@ use crate::app::dispatch::session::service_startup::{
     OpdsStartupCompletion, OpdsValidatedCandidate, SnapcastValidatedCandidate,
     SubsonicStartupCompletion, SubsonicValidatedCandidate,
 };
-use crate::app::inbox::{AppEvent, AppEventSender};
+use crate::app::inbox::{AppEvent, AppEventSender, AppInbox};
 use crate::forms::FormRefusal;
 use mbv_config::Service;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc;
 
 /// A Service's config and generation queued for a startup attempt.
 pub(in crate::app) struct StartupRequest {
@@ -36,8 +35,10 @@ pub(in crate::app) struct WorkerInFlight {
 
 static NEXT_WORKER_TOKEN: AtomicU64 = AtomicU64::new(1);
 
-/// A one-shot worker's answer as it reaches the mailbox. Each variant is one
-/// worker kind and carries the token of the spawn that produced it.
+/// A one-shot worker's answer as it reaches the mailbox. Each Save variant is
+/// one Service's validated candidate; `SetupTest` carries the Service, since
+/// every Test answers the same type. Each carries the token of the spawn that
+/// produced it.
 pub(in crate::app) enum ServiceSetupEvent {
     EmbyStartup(u64, Box<WorkerAnswer<Completion>>),
     EmbyAccountName(u64, Box<WorkerAnswer<Option<String>>>),
@@ -47,6 +48,31 @@ pub(in crate::app) enum ServiceSetupEvent {
     SubsonicStartup(u64, Box<WorkerAnswer<SubsonicStartupCompletion>>),
     OpdsStartup(u64, Box<WorkerAnswer<OpdsStartupCompletion>>),
     FilesystemFolder(u64, Box<WorkerAnswer<FilesystemFolderCompletion>>),
+    EmbySave(
+        u64,
+        Box<WorkerAnswer<Result<EmbySetupCandidate, mbv_emby::EmbyError>>>,
+    ),
+    AudiobookshelfSave(
+        u64,
+        Box<
+            WorkerAnswer<
+                Result<AudiobookshelfValidatedCandidate, mbv_audiobookshelf::AudiobookshelfError>,
+            >,
+        >,
+    ),
+    SubsonicSave(
+        u64,
+        Box<WorkerAnswer<Result<SubsonicValidatedCandidate, mbv_subsonic::SubsonicError>>>,
+    ),
+    OpdsSave(
+        u64,
+        Box<WorkerAnswer<Result<OpdsValidatedCandidate, mbv_opds::OpdsError>>>,
+    ),
+    SnapcastSave(
+        u64,
+        Box<WorkerAnswer<Result<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>>>,
+    ),
+    SetupTest(SetupService, u64, Box<WorkerAnswer<Result<(), String>>>),
 }
 
 /// The one answer a one-shot worker thread owns. `answer` consumes the guard
@@ -60,27 +86,36 @@ pub(in crate::app) struct CompletionGuard<T> {
 struct PendingAnswer<T> {
     sender: AppEventSender,
     token: u64,
-    wrap: fn(u64, Box<WorkerAnswer<T>>) -> ServiceSetupEvent,
+    wrap: Box<dyn FnOnce(u64, Box<WorkerAnswer<T>>) -> ServiceSetupEvent + Send>,
 }
 
 impl<T> CompletionGuard<T> {
+    /// Issue a token and the guard that answers under it, for a worker that
+    /// carries no generation.
+    pub(in crate::app) fn issue_token(
+        sender: AppEventSender,
+        wrap: impl FnOnce(u64, Box<WorkerAnswer<T>>) -> ServiceSetupEvent + Send + 'static,
+    ) -> (u64, Self) {
+        let token = NEXT_WORKER_TOKEN.fetch_add(1, Ordering::Relaxed);
+        let guard = Self {
+            pending: Some(PendingAnswer {
+                sender,
+                token,
+                wrap: Box::new(wrap),
+            }),
+        };
+        (token, guard)
+    }
+
     /// Issue the record of a new worker and its guard. The record goes into the
     /// setup field; the guard goes to the worker thread.
     pub(in crate::app) fn issue(
         sender: AppEventSender,
         generation: SetupGeneration,
-        wrap: fn(u64, Box<WorkerAnswer<T>>) -> ServiceSetupEvent,
+        wrap: impl FnOnce(u64, Box<WorkerAnswer<T>>) -> ServiceSetupEvent + Send + 'static,
     ) -> (WorkerInFlight, Self) {
-        let token = NEXT_WORKER_TOKEN.fetch_add(1, Ordering::Relaxed);
-        let in_flight = WorkerInFlight { token, generation };
-        let guard = Self {
-            pending: Some(PendingAnswer {
-                sender,
-                token,
-                wrap,
-            }),
-        };
-        (in_flight, guard)
+        let (token, guard) = Self::issue_token(sender, wrap);
+        (WorkerInFlight { token, generation }, guard)
     }
 
     /// Send the worker's answer. The guard is consumed, so `Drop` sends nothing
@@ -109,50 +144,66 @@ impl<T> Drop for CompletionGuard<T> {
 /// field and is returned with the generation the worker was issued under.
 pub(in crate::app) fn take_in_flight_answer<T>(
     slot: &mut Option<WorkerInFlight>,
-    mut next: impl FnMut() -> Option<(u64, WorkerAnswer<T>)>,
+    next: impl FnMut() -> Option<(u64, WorkerAnswer<T>)>,
 ) -> Option<(SetupGeneration, WorkerAnswer<T>)> {
     let (token, generation) = slot
         .as_ref()
         .map(|in_flight| (in_flight.token, in_flight.generation))?;
+    let answer = take_answer_with_token(token, next)?;
+    *slot = None;
+    Some((generation, answer))
+}
+
+/// Take the answer a worker sent under `token`. `next` is read until an event
+/// carries that token; events of another token are stale and are skipped, so
+/// a late answer never stops the read of a later one.
+pub(in crate::app) fn take_answer_with_token<T>(
+    token: u64,
+    mut next: impl FnMut() -> Option<(u64, WorkerAnswer<T>)>,
+) -> Option<WorkerAnswer<T>> {
     while let Some((answered, answer)) = next() {
         if answered == token {
-            *slot = None;
-            return Some((generation, answer));
+            return Some(answer);
         }
     }
     None
 }
 
+/// Reads the next Save answer of one Service with its token, for `drain_setup`.
+pub(in crate::app) type SaveTake<C, E> =
+    fn(&mut AppInbox) -> Option<(u64, WorkerAnswer<Result<C, E>>)>;
+
+/// The guard a setup Test worker answers through: `Ok` when the values check
+/// out, or the message the Test toast shows.
+pub(in crate::app) type SetupTestGuard = CompletionGuard<Result<(), String>>;
+
 /// The Subsonic setup validation seam (change `add-subsonic-service`, task
-/// 8.3): a submit hands it the typed values, the attempt generation, and the
-/// rollback target, and it validates the connection off the core thread.
+/// 8.3): a submit hands it the typed values and the guard its answer goes
+/// through, and it validates the connection off the core thread.
 /// Production builds it over `service_startup::start_subsonic_setup`; a test
 /// installs its own stub, so no test opens a real connection to the server a
 /// form names.
 pub(in crate::app) type SubsonicSetupValidation = Box<
     dyn Fn(
             crate::app::dispatch::session::service_startup::SubsonicSetupRequest,
-        ) -> std::sync::mpsc::Receiver<
-            Result<SubsonicValidatedCandidate, mbv_subsonic::SubsonicError>,
-        > + Send,
+            CompletionGuard<Result<SubsonicValidatedCandidate, mbv_subsonic::SubsonicError>>,
+        ) + Send,
 >;
 
 /// The Emby setup Test seam (the Service page's Test button): the typed values
 /// go to the worker, which checks them against the Service and saves nothing.
 /// Production builds it over `service_startup::start_emby_setup_test`.
-pub(in crate::app) type EmbySetupTest = Box<
-    dyn Fn(crate::app::config::Config, String, String, String) -> mpsc::Receiver<Result<(), String>>
-        + Send,
->;
+pub(in crate::app) type EmbySetupTest =
+    Box<dyn Fn(crate::app::config::Config, String, String, String, SetupTestGuard) + Send>;
 
 /// The Audiobookshelf setup Test seam, as [`EmbySetupTest`] is for Emby.
 pub(in crate::app) type AudiobookshelfSetupTest =
-    Box<dyn Fn(String, String) -> mpsc::Receiver<Result<(), String>> + Send>;
+    Box<dyn Fn(String, String, SetupTestGuard) + Send>;
 
 /// The Subsonic setup Test seam (the Service page's Test button), as
 /// [`App::emby_setup_test`] is for Emby.
 pub(in crate::app) type SubsonicSetupTest =
-    Box<dyn Fn(String, String, String) -> std::sync::mpsc::Receiver<Result<(), String>> + Send>;
+    Box<dyn Fn(String, String, String, SetupTestGuard) + Send>;
 
 /// The Subsonic Music folder load seam (design D1 of `add-subsonic-service`):
 /// every path that reaches Ready hands it the committed config and the
@@ -294,35 +345,31 @@ impl std::fmt::Debug for FilesystemMusicReads {
 pub(in crate::app) type OpdsSetupValidation = Box<
     dyn Fn(
             crate::app::dispatch::session::service_startup::OpdsSetupRequest,
-        ) -> mpsc::Receiver<Result<OpdsValidatedCandidate, mbv_opds::OpdsError>>
-        + Send,
+            CompletionGuard<Result<OpdsValidatedCandidate, mbv_opds::OpdsError>>,
+        ) + Send,
 >;
 
 /// The OPDS setup Test seam (the Service page's Test button), as
 /// [`SubsonicSetupTest`] is for Subsonic.
-pub(in crate::app) type OpdsSetupTest =
-    Box<dyn Fn(String, String, String) -> mpsc::Receiver<Result<(), String>> + Send>;
+pub(in crate::app) type OpdsSetupTest = Box<dyn Fn(String, String, String, SetupTestGuard) + Send>;
 
 /// The Snapcast setup validation seam (add-snapcast-service): a submit hands it
 /// the parsed form and the Snapclient values saved with it (change
-/// `unify-service-setup-lifecycle`, design D10), and it validates the
-/// connection off the core thread. Production builds it over
-/// `service_startup::start_snapcast_validation`; a test installs its own stub,
-/// so no test opens a real connection to the host a form names.
+/// `unify-service-setup-lifecycle`, design D10), and the guard its answer goes
+/// through. It validates the connection off the core thread. Production builds
+/// it over `service_startup::start_snapcast_validation`; a test installs its
+/// own stub, so no test opens a real connection to the host a form names.
 pub(in crate::app) type SnapcastSetupValidation = Box<
     dyn Fn(
             crate::app::dispatch::session::service_startup::SnapcastSetupRequest,
-        )
-            -> mpsc::Receiver<Result<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>>
-        + Send,
+            CompletionGuard<Result<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>>,
+        ) + Send,
 >;
 
 /// The Snapcast setup Test seam (the Service page's Test button), as
 /// [`EmbySetupTest`] is for Emby.
 pub(in crate::app) type SnapcastSetupTest = Box<
-    dyn Fn(
-            crate::app::dispatch::session::snapcast_setup_input::SnapcastSetupInput,
-        ) -> mpsc::Receiver<Result<(), String>>
+    dyn Fn(crate::app::dispatch::session::snapcast_setup_input::SnapcastSetupInput, SetupTestGuard)
         + Send,
 >;
 
@@ -393,31 +440,24 @@ pub(in crate::app) struct SetupFacts {
 
 /// One Remote Service's setup slot: the attempt in flight, if any, and the
 /// facts the slot keeps.
-pub(in crate::app) struct SetupSlot<C, E> {
-    pub(in crate::app) attempt: Option<RunningAttempt<C, E>>,
+#[derive(Default)]
+pub(in crate::app) struct SetupSlot {
+    pub(in crate::app) attempt: Option<RunningAttempt>,
     pub(in crate::app) facts: SetupFacts,
 }
 
-impl<C, E> Default for SetupSlot<C, E> {
-    fn default() -> Self {
-        Self {
-            attempt: None,
-            facts: SetupFacts::default(),
-        }
-    }
-}
-
 /// The attempt a setup slot holds while it runs. A Save carries the generation
-/// it was issued under and the state to roll back to; a Test checks values
-/// without saving and reports a message only.
-pub(in crate::app) enum RunningAttempt<C, E> {
+/// it was issued under, the state to roll back to, and the token its answer
+/// carries; a Test checks values without saving and reports a message only,
+/// and carries the token its answer carries.
+pub(in crate::app) enum RunningAttempt {
     Save {
         generation: SetupGeneration,
         previous_state: ServiceState,
-        rx: mpsc::Receiver<Result<C, E>>,
+        token: u64,
     },
     Test {
-        rx: mpsc::Receiver<Result<(), String>>,
+        token: u64,
     },
 }
 
@@ -459,17 +499,16 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) opds_startup_rx: Option<WorkerInFlight>,
     /// Config and generation queued for OPDS startup.
     pub(in crate::app) opds_startup_request: Option<StartupRequest>,
-    /// Emby's typed setup slot (design D1): its attempt and facts.
-    pub(in crate::app) emby: SetupSlot<EmbySetupCandidate, mbv_emby::EmbyError>,
-    /// Audiobookshelf's typed setup slot.
-    pub(in crate::app) audiobookshelf:
-        SetupSlot<AudiobookshelfValidatedCandidate, mbv_audiobookshelf::AudiobookshelfError>,
-    /// Subsonic's typed setup slot.
-    pub(in crate::app) subsonic: SetupSlot<SubsonicValidatedCandidate, mbv_subsonic::SubsonicError>,
-    /// OPDS's typed setup slot.
-    pub(in crate::app) opds: SetupSlot<OpdsValidatedCandidate, mbv_opds::OpdsError>,
-    /// Snapcast's typed setup slot.
-    pub(in crate::app) snapcast: SetupSlot<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>,
+    /// Emby's setup slot (design D1): its attempt and facts.
+    pub(in crate::app) emby: SetupSlot,
+    /// Audiobookshelf's setup slot.
+    pub(in crate::app) audiobookshelf: SetupSlot,
+    /// Subsonic's setup slot.
+    pub(in crate::app) subsonic: SetupSlot,
+    /// OPDS's setup slot.
+    pub(in crate::app) opds: SetupSlot,
+    /// Snapcast's setup slot.
+    pub(in crate::app) snapcast: SetupSlot,
 }
 
 impl ServiceSetup {
@@ -499,7 +538,6 @@ impl ServiceSetup {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::inbox::AppInbox;
 
     #[test]
     fn a_worker_that_ends_with_no_answer_lands_stopped_once() {

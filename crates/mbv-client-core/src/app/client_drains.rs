@@ -135,6 +135,7 @@ impl App {
         if let Some(home) = self.drain_setup(
             SetupService::Emby,
             |setup| &mut setup.emby,
+            crate::app::inbox::AppInbox::next_emby_save,
             App::apply_emby_setup_completion,
         ) {
             drain.events = true;
@@ -146,6 +147,7 @@ impl App {
             .drain_setup(
                 SetupService::Snapcast,
                 |s| &mut s.snapcast,
+                crate::app::inbox::AppInbox::next_snapcast_save,
                 App::apply_snapcast_setup_completion,
             )
             .is_some();
@@ -185,6 +187,7 @@ impl App {
             .drain_setup(
                 SetupService::Opds,
                 |s| &mut s.opds,
+                crate::app::inbox::AppInbox::next_opds_save,
                 App::apply_opds_setup_completion,
             )
             .is_some();
@@ -213,6 +216,7 @@ impl App {
             .drain_setup(
                 SetupService::Subsonic,
                 |s| &mut s.subsonic,
+                crate::app::inbox::AppInbox::next_subsonic_save,
                 App::apply_subsonic_setup_completion,
             )
             .is_some();

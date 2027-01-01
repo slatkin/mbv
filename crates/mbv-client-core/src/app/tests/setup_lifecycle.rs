@@ -8,13 +8,13 @@ use crate::app::App;
 use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::service_startup::SubsonicValidatedCandidate;
-use crate::app::state::service_setup::{SetupAttempt, SetupService};
+use crate::app::state::service_setup::{CompletionGuard, SetupAttempt, SetupService};
 use crate::app::tests;
 use mbv_config::Service;
 use mbv_core::service_runtime::ServiceState;
 use mbv_subsonic::{SubsonicAuth, SubsonicClient, SubsonicError};
 use rstest::rstest;
-use std::sync::{Mutex, mpsc};
+use std::sync::mpsc;
 
 /// The server the lifecycle tests name. A closed loopback port, so no test
 /// reaches a real server.
@@ -41,26 +41,16 @@ fn accepted_candidate() -> SubsonicValidatedCandidate {
     }
 }
 
-/// Install a validation seam that hands out one receiver, and return the sender
-/// that answers it: the test decides when the Save's worker answers.
+/// Install a validation seam that hands its guard out over a channel: the test
+/// answers the Save through that guard when it decides the Save's worker has
+/// answered.
 fn hold_next_save(
     app: &mut App,
-) -> mpsc::Sender<Result<SubsonicValidatedCandidate, SubsonicError>> {
+) -> mpsc::Receiver<CompletionGuard<Result<SubsonicValidatedCandidate, SubsonicError>>> {
     let (tx, rx) = mpsc::channel();
-    let held = Mutex::new(Some(rx));
-    app.subsonic_setup_validation = Box::new(move |_request| {
-        held.lock()
-            .unwrap()
-            .take()
-            .expect("the test starts one Save")
+    app.subsonic_setup_validation = Box::new(move |_request, guard| {
+        let _ = tx.send(guard);
     });
-    tx
-}
-
-/// A receiver whose worker stopped without answering.
-fn stopped_worker<T>() -> mpsc::Receiver<T> {
-    let (tx, rx) = mpsc::channel();
-    drop(tx);
     rx
 }
 
@@ -76,8 +66,9 @@ fn a_save_whose_service_is_disabled_ends_without_committing() {
 
     app.set_service_enabled(Service::Subsonic, false);
     answer
-        .send(Ok(accepted_candidate()))
-        .expect("the drain holds the receiver");
+        .try_recv()
+        .expect("the Save's worker holds its guard")
+        .answer(Ok(accepted_candidate()));
     app.drain_startup_workers();
 
     assert_eq!(
@@ -100,9 +91,8 @@ fn a_test_after_a_successful_save_reaches_its_worker() {
     app.submit_subsonic_setup(fields("secret"));
     app.drain_startup_workers();
     let (tested_tx, tested_rx) = mpsc::channel();
-    app.subsonic_setup_test = Box::new(move |server_url, _username, _password| {
+    app.subsonic_setup_test = Box::new(move |server_url, _username, _password, _guard| {
         let _ = tested_tx.send(server_url);
-        stopped_worker()
     });
 
     app.test_subsonic_setup(fields("secret"));

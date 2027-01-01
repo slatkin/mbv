@@ -91,14 +91,6 @@ fn seed_reading_progress() -> std::path::PathBuf {
     progress
 }
 
-/// A receiver whose worker sent nothing and stopped: a drain of it ends the
-/// attempt as stopped, and a test reads only the values the action handed over.
-fn silent<T>() -> std::sync::mpsc::Receiver<T> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    drop(tx);
-    rx
-}
-
 /// Contract (spec `opds-service` *OPDS setup validates against the OPDS root
 /// feed before commit*, scenario *Valid OPDS setup commits*): a candidate the
 /// server accepted is stored with its credential, and the Service reports Ready
@@ -403,15 +395,13 @@ fn an_empty_password_saves_and_tests_with_the_stored_credential() {
     let mut app = make_app_stub();
     persist_setup(&app, committed_setup(COMMITTING_SERVER, "ada"), "saved");
     let (saved_tx, saved_rx) = std::sync::mpsc::channel();
-    app.opds_setup_validation = Box::new(move |request: OpdsSetupRequest| {
+    app.opds_setup_validation = Box::new(move |request: OpdsSetupRequest, _guard| {
         let _ = saved_tx.send(request.password);
-        silent()
     });
     let (tested_tx, tested_rx) = std::sync::mpsc::channel();
     app.opds_setup_test = Box::new(
-        move |_server_url: String, _username: String, password: String| {
+        move |_server_url: String, _username: String, password: String, _guard| {
             let _ = tested_tx.send(password);
-            silent()
         },
     );
 

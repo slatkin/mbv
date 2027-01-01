@@ -56,6 +56,7 @@ impl App {
             .drain_setup(
                 SetupService::Audiobookshelf,
                 |s| &mut s.audiobookshelf,
+                crate::app::inbox::AppInbox::next_audiobookshelf_save,
                 App::apply_audiobookshelf_setup_completion,
             )
             .is_some();

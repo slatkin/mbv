@@ -306,11 +306,8 @@ fn a_failed_resubmit_rolls_back_to_the_state_at_the_submit() {
     let _guard = TestStateDirGuard::new();
     let mut app = app_with_saved_setup();
     app.snapcast_runtime.gate.state = ServiceState::Ready;
-    app.snapcast_setup_validation = Box::new(move |_request| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        tx.send(Err(mbv_snapcast::SnapcastError::ConnectFailed))
-            .expect("the test holds the completion receiver");
-        rx
+    app.snapcast_setup_validation = Box::new(move |_request, guard| {
+        guard.answer(Err(mbv_snapcast::SnapcastError::ConnectFailed));
     });
 
     app.submit_snapcast_setup(&fields(
@@ -357,11 +354,8 @@ fn a_running_save_reports_its_progress_text() {
 fn a_failed_test_raises_a_toast_and_leaves_no_result() {
     let _guard = TestStateDirGuard::new();
     let mut app = tests::make_app_stub();
-    app.snapcast_setup_test = Box::new(|_input| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        tx.send(Err(mbv_snapcast::SnapcastError::ConnectFailed.to_string()))
-            .expect("the test holds the completion receiver");
-        rx
+    app.snapcast_setup_test = Box::new(|_input, guard| {
+        guard.answer(Err(mbv_snapcast::SnapcastError::ConnectFailed.to_string()));
     });
 
     app.test_snapcast_setup(&fields("new.example", "1780", "", "", ""));
@@ -416,14 +410,11 @@ fn a_setup_test_writes_nothing_but_the_form() {
     app.snapcast_runtime.gate.state = ServiceState::Ready;
     let signals = record_signals(&mut app, Ok(()));
     let (typed_tx, typed_rx) = std::sync::mpsc::channel();
-    app.snapcast_setup_test = Box::new(move |input| {
+    app.snapcast_setup_test = Box::new(move |input, guard| {
         typed_tx
             .send((input.host, input.port))
             .expect("the test holds the typed-pair receiver");
-        let (tx, rx) = std::sync::mpsc::channel();
-        tx.send(Ok(()))
-            .expect("the test holds the completion receiver");
-        rx
+        guard.answer(Ok(()));
     });
     let committed = app.config.lock().unwrap().snapcast_setup.clone();
 
@@ -483,11 +474,8 @@ fn failed_save_does_not_swallow_later_test_reports() {
         "the failure raised its toast"
     );
 
-    app.snapcast_setup_test = Box::new(|_input| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        tx.send(Ok(()))
-            .expect("the test holds the completion receiver");
-        rx
+    app.snapcast_setup_test = Box::new(|_input, guard| {
+        guard.answer(Ok(()));
     });
     app.test_snapcast_setup(&fields("new.example", "1780", "", "", ""));
     app.drain_startup_workers();

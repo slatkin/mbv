@@ -110,10 +110,8 @@ impl App {
     /// the form reports the outcome and nothing is saved.
     #[cfg(any(test, feature = "test"))]
     pub fn answer_subsonic_setup_test_for_test(&mut self, result: Result<(), SubsonicError>) {
-        self.subsonic_setup_test = Box::new(move |_server_url, _username, _password| {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let _ = tx.send(result.clone().map_err(|error| error.to_string()));
-            rx
+        self.subsonic_setup_test = Box::new(move |_server_url, _username, _password, guard| {
+            guard.answer(result.clone().map_err(|error| error.to_string()));
         });
     }
 
@@ -139,15 +137,13 @@ impl App {
     /// attempt's request, as the worker does.
     #[cfg(any(test, feature = "test"))]
     fn answer_subsonic_setup_for_test(&mut self, answer: SetupAnswer) {
-        self.subsonic_setup_validation = Box::new(move |request: SubsonicSetupRequest| {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let _ = tx.send(answer.result(
+        self.subsonic_setup_validation = Box::new(move |request: SubsonicSetupRequest, guard| {
+            guard.answer(answer.result(
                 &request.server_url,
                 &request.username,
                 &request.password,
                 request.levels,
             ));
-            rx
         });
     }
 }

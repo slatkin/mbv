@@ -1,5 +1,5 @@
 use crate::app::dispatch::session::snapcast_setup_input::{SnapcastSetupInput, SnapclientValues};
-use std::sync::mpsc;
+use crate::app::state::service_setup::CompletionGuard;
 
 /// The validated Snapserver endpoint of a successful Snapcast setup
 /// validation (`add-snapcast-service`, design D3/D7): the worker validated
@@ -25,13 +25,12 @@ pub(in crate::app) struct SnapcastSetupRequest {
 
 pub(in crate::app) fn start_snapcast_setup_test(
     input: SnapcastSetupInput,
-) -> mpsc::Receiver<Result<(), String>> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<Result<(), String>>,
+) {
     std::thread::spawn(move || {
         let result = mbv_snapcast::validate(&input.endpoint()).map_err(|e| e.to_string());
-        let _ = tx.send(result);
+        guard.answer(result);
     });
-    rx
 }
 
 /// Snapcast setup validation off the core thread (spec `snapcast-service`):
@@ -40,9 +39,9 @@ pub(in crate::app) fn start_snapcast_setup_test(
 /// drain generation-gates it.
 pub(in crate::app) fn start_snapcast_validation(
     request: SnapcastSetupRequest,
-) -> mpsc::Receiver<Result<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>> {
+    guard: CompletionGuard<Result<SnapcastValidatedCandidate, mbv_snapcast::SnapcastError>>,
+) {
     let SnapcastSetupRequest { input, snapclient } = request;
-    let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let result =
             mbv_snapcast::validate(&input.endpoint()).map(|()| SnapcastValidatedCandidate {
@@ -51,7 +50,6 @@ pub(in crate::app) fn start_snapcast_validation(
                 tls: input.tls,
                 snapclient,
             });
-        let _ = tx.send(result);
+        guard.answer(result);
     });
-    rx
 }

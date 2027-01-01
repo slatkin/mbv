@@ -12,7 +12,6 @@ use crate::app::state::service_setup::CompletionGuard;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::ServiceKind;
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
-use std::sync::mpsc;
 
 /// The candidate a Subsonic setup validation accepted: the setup this server
 /// and account would take, the password to store with it, the client the
@@ -57,14 +56,14 @@ pub(in crate::app) struct SubsonicSetupRequest {
 /// one answer before it exits; the setup slot's drain holds the receiver.
 pub(in crate::app) fn start_subsonic_setup(
     request: SubsonicSetupRequest,
-) -> mpsc::Receiver<Result<SubsonicValidatedCandidate, SubsonicError>> {
+    guard: CompletionGuard<Result<SubsonicValidatedCandidate, SubsonicError>>,
+) {
     let SubsonicSetupRequest {
         server_url,
         username,
         password,
         levels,
     } = request;
-    let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let auth = SubsonicAuth::Password(password.clone());
         let result = SubsonicClient::new(&server_url, &username, &auth).and_then(|client| {
@@ -76,9 +75,8 @@ pub(in crate::app) fn start_subsonic_setup(
                 levels,
             })
         });
-        let _ = tx.send(result);
+        guard.answer(result);
     });
-    rx
 }
 
 /// Test `server_url`, `username`, and `password` with one bounded `ping` and
@@ -88,8 +86,8 @@ pub(in crate::app) fn start_subsonic_setup_test(
     server_url: String,
     username: String,
     password: String,
-) -> mpsc::Receiver<Result<(), String>> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<Result<(), String>>,
+) {
     std::thread::spawn(move || {
         let auth = SubsonicAuth::Password(password);
         let result = SubsonicClient::new(&server_url, &username, &auth)
@@ -99,9 +97,8 @@ pub(in crate::app) fn start_subsonic_setup_test(
                     .map(drop)
             })
             .map_err(|error| error.to_string());
-        let _ = tx.send(result);
+        guard.answer(result);
     });
-    rx
 }
 
 /// The state a Subsonic failure reports (spec `subsonic-service` *Every

@@ -149,39 +149,15 @@ fn apply_app_stub_defaults(app: &mut App) {
     // test that drives a submit installs its own stub, so every other
     // stubbed submit arms no attempt and never opens a real connection to
     // the host a form names.
-    app.snapcast_setup_validation = Box::new(|_request| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
+    app.snapcast_setup_validation = Box::new(|_request, _guard| {});
     // The setup Tests never leave the process in a stub: a test that drives a
     // Test press installs its own stub, so every other stubbed press arms no
     // attempt and never opens a real connection to the values a form names.
-    app.emby_setup_test = Box::new(|_config, _server_url, _username, _password| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
-    app.audiobookshelf_setup_test = Box::new(|_server_url, _api_key| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
-    app.snapcast_setup_test = Box::new(|_input| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
-    app.subsonic_setup_validation = Box::new(|_request| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
-    app.subsonic_setup_test = Box::new(|_server_url, _username, _password| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        rx
-    });
+    app.emby_setup_test = Box::new(|_config, _server_url, _username, _password, _guard| {});
+    app.audiobookshelf_setup_test = Box::new(|_server_url, _api_key, _guard| {});
+    app.snapcast_setup_test = Box::new(|_input, _guard| {});
+    app.subsonic_setup_validation = Box::new(|_request, _guard| {});
+    app.subsonic_setup_test = Box::new(|_server_url, _username, _password, _guard| {});
     // Default to a focused window that reported focus in the past, so
     // existing mouse tests dispatch without arming focus explicitly.
     app.refocus_at = Some(
@@ -599,12 +575,10 @@ pub fn stub_app_with_running_emby_setup_form() -> App {
     let mut app = make_app_stub();
     // The Test's worker never answers: its sender stays alive in the seam, so
     // the attempt stays Testing across ticks.
-    let held: std::sync::Mutex<Vec<std::sync::mpsc::Sender<Result<(), String>>>> =
+    let held: std::sync::Mutex<Vec<crate::app::state::service_setup::SetupTestGuard>> =
         std::sync::Mutex::new(Vec::new());
-    app.emby_setup_test = Box::new(move |_config, _server_url, _username, _password| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        held.lock().unwrap().push(tx);
-        rx
+    app.emby_setup_test = Box::new(move |_config, _server_url, _username, _password, guard| {
+        held.lock().unwrap().push(guard);
     });
     app.test_emby_setup(&[
         "https://emby.example.test".to_string(),
