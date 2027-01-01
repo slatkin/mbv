@@ -5,7 +5,9 @@
 //! reference into it.
 
 use mbv_core::service_runtime::ServiceState;
-use mbv_snapcast::{SnapGroup, Snapclient, StreamControlCommand, StreamProperties};
+use mbv_snapcast::{
+    Snapclient, StreamControlCommand, client_label, group_label, stream_controls, stream_text,
+};
 
 use crate::app::App;
 
@@ -112,7 +114,7 @@ impl App {
                     .collect();
                 SnapGroupView {
                     id: group.id.clone(),
-                    name: group_label(group, &clients),
+                    name: group_label(group),
                     muted: group.muted.unwrap_or(false),
                     stream_id: group.stream_id.clone(),
                     volume: mbv_snapcast::group_volume(group),
@@ -137,9 +139,9 @@ impl App {
                         .and_then(|metadata| metadata.get("artUrl"))
                         .and_then(serde_json::Value::as_str)
                         .map(str::to_owned),
-                    title: metadata.and_then(|metadata| metadata_text(metadata, "title")),
-                    artist: metadata.and_then(|metadata| metadata_text(metadata, "artist")),
-                    album: metadata.and_then(|metadata| metadata_text(metadata, "album")),
+                    title: metadata.and_then(|metadata| stream_text(metadata, "title")),
+                    artist: metadata.and_then(|metadata| stream_text(metadata, "artist")),
+                    album: metadata.and_then(|metadata| stream_text(metadata, "album")),
                     controls: stream_controls(properties),
                 }
             })
@@ -161,75 +163,3 @@ fn client_view(client: &Snapclient, group_id: &str) -> SnapClientView {
         latency_ms: config.and_then(|config| config.latency),
     }
 }
-
-/// The display label of one group: its configured name, else the display
-/// label of its first connected Snapclient, else its id.
-fn group_label(group: &SnapGroup, clients: &[SnapClientView]) -> String {
-    if let Some(name) = &group.name
-        && !name.is_empty()
-    {
-        return name.clone();
-    }
-    if let Some(client) = clients.iter().find(|client| client.connected) {
-        return client.name.clone();
-    }
-    group.id.clone()
-}
-
-/// The play controls a stream's properties allow, in paint order: none unless
-/// the stream allows control, then each of play, pause, next, and previous
-/// whose own flag allows it.
-fn stream_controls(properties: Option<&StreamProperties>) -> Vec<StreamControlCommand> {
-    let Some(properties) = properties else {
-        return Vec::new();
-    };
-    if !properties.can_control.unwrap_or(false) {
-        return Vec::new();
-    }
-    [
-        (properties.can_play, StreamControlCommand::Play),
-        (properties.can_pause, StreamControlCommand::Pause),
-        (properties.can_go_next, StreamControlCommand::Next),
-        (properties.can_go_previous, StreamControlCommand::Previous),
-    ]
-    .into_iter()
-    .filter(|(allowed, _)| allowed.unwrap_or(false))
-    .map(|(_, command)| command)
-    .collect()
-}
-
-/// One display string a stream's metadata carries under `key`: a string
-/// value, or the first string of an array (the server reports `artist` as an
-/// array). An empty value is no value.
-fn metadata_text(metadata: &serde_json::Value, key: &str) -> Option<String> {
-    match metadata.get(key)? {
-        serde_json::Value::String(text) if !text.is_empty() => Some(text.clone()),
-        serde_json::Value::Array(items) => items
-            .iter()
-            .find_map(serde_json::Value::as_str)
-            .filter(|text| !text.is_empty())
-            .map(str::to_owned),
-        _ => None,
-    }
-}
-
-/// The display label of one Snapclient: its configured name, its host name,
-/// or its id. The projection and the change toasts name a Snapclient the same
-/// way.
-pub(in crate::app) fn client_label(client: &Snapclient) -> String {
-    if let Some(config) = &client.config
-        && !config.name.is_empty()
-    {
-        return config.name.clone();
-    }
-    if let Some(host) = &client.host
-        && let Some(name) = &host.name
-        && !name.is_empty()
-    {
-        return name.clone();
-    }
-    client.id.clone()
-}
-
-#[cfg(test)]
-mod tests;

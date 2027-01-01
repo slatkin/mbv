@@ -19,12 +19,13 @@
 //! flashes.
 
 use mbv_core::service_runtime::ServiceState;
-use mbv_snapcast::{Inbound, Notification, RpcId, SnapGroup, SnapServer, SnapcastEvent};
+use mbv_snapcast::{
+    Inbound, Notification, RpcId, SnapGroup, SnapServer, SnapcastEvent, client_label,
+};
 
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::snapcast_intents::snapcast_slider_key;
-use crate::app::snapcast_view::client_label;
 
 impl App {
     /// Start the Snapcast worker for one server endpoint and record the
