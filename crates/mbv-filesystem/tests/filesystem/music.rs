@@ -44,9 +44,15 @@ fn track_path(dir: &Path, file_name: &str) -> PathBuf {
 
 /// Make `path` unreadable. False when the OS lets this user read it all the
 /// same (root, as in the CI container), so the test has nothing to prove.
+/// A `false` return puts the mode back first: a fixture left unreadable under
+/// `target/` fails the host-side `hashFiles` of the CI cache step.
 fn make_unreadable(path: &Path) -> bool {
     set_mode(path, 0o000);
-    fs::read_dir(path).is_err()
+    if fs::read_dir(path).is_err() {
+        return true;
+    }
+    set_mode(path, 0o755);
+    false
 }
 
 /// Set `path`'s permissions to `mode`, so a test can make a folder unreadable
