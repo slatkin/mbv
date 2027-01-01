@@ -15,9 +15,11 @@ mod browse;
 
 use crate::app::App;
 use crate::app::state::playback::ShownEntry;
+use mbv_core::service_runtime::ServiceState;
 use mbv_ctrl::NamedQueueEntry;
 use mbv_emby_model::EmbyItem;
 use mbv_queue::NamedQueueId;
+use mbv_snapcast::SnapServer;
 
 impl App {
     /// The entry the Queue panel shows: a local Named queue or the connected
@@ -149,5 +151,32 @@ impl App {
     /// of the Upcoming list, in no particular library order.
     pub fn tv_upcoming_premieres(&self) -> impl Iterator<Item = &mbv_emby_model::UpcomingPremiere> {
         self.tv_upcoming_snapshots.values().flatten()
+    }
+
+    /// The Snapcast Service state alone: the command gate's read, which never
+    /// clones the held server snapshot `snapcast_view` carries.
+    #[must_use]
+    pub fn snapcast_state(&self) -> ServiceState {
+        self.snapcast_runtime.gate.state
+    }
+
+    /// This machine's Snapclient identity (`mbv-` and the host name): the id
+    /// the local Owner's Snapclient registers under, so the Snapcast screen
+    /// marks its row and knows when that Snapclient is not connected. The
+    /// runtime read it once at construction; the projection reads the cached
+    /// copy, so a section batch costs no `/proc` read.
+    #[must_use]
+    pub fn snapcast_this_machine_id(&self) -> &str {
+        &self.snapcast_runtime.this_machine_id
+    }
+
+    /// The last Snapcast server snapshot the worker reported. `None` before
+    /// the first snapshot lands and after a connection loss.
+    #[must_use]
+    pub fn snapcast_server(&self) -> Option<&SnapServer> {
+        self.snapcast_runtime
+            .snap_state
+            .as_ref()
+            .map(|state| &state.server)
     }
 }

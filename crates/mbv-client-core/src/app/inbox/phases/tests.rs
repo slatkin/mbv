@@ -8,7 +8,7 @@ use super::*;
 use crate::app::FeedHomeVideoSelection;
 use crate::app::dispatch::library::stores::ClientLibraryEffect;
 use crate::app::dispatch::queue::PumpOutcome;
-use crate::app::inbox::{AppEvent, LinkId};
+use crate::app::inbox::AppEvent;
 use crate::app::tests::make_app_stub;
 use mbv_ctrl::player::PlayerEvent;
 use mbv_remote_player::RemoteEvent;

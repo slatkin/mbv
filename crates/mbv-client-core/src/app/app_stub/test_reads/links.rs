@@ -11,8 +11,9 @@
 
 use super::super::App;
 use crate::app::dispatch::session::switch::RemoteExit;
-use crate::app::inbox::LinkId;
+use crate::app::inbox::{AppEvent, LinkId};
 use mbv_ctrl::CtrlCmd;
+use mbv_remote_player::RemoteEvent;
 use std::sync::mpsc;
 
 impl App {
@@ -113,6 +114,25 @@ impl App {
     #[must_use]
     pub fn took_pinned_window_report_on_home_for_test(&mut self, pinned: bool) -> bool {
         HOME_COMMANDS.with(|slot| took_pinned_window_report(slot, pinned))
+    }
+
+    /// Put a `StatusUpdated` of the active link in the mailbox, as the active
+    /// connection's reader sends it, so the next Owner phase reports
+    /// `OwnerStatus` (design D9). Sent on the calling thread; no socket opens.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the core's mailbox holds no receiver.
+    #[cfg(any(test, feature = "test"))]
+    #[doc(hidden)]
+    pub fn land_owner_status_for_test(&self) {
+        assert!(
+            self.inbox.sender().send(AppEvent::Owner {
+                link: self.player_link,
+                event: Box::new(RemoteEvent::StatusUpdated),
+            }),
+            "the core mailbox holds a receiver"
+        );
     }
 
     /// Attach a stub peer Owner exactly as the Sessions-panel's direct-remote

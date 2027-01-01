@@ -106,7 +106,7 @@ impl GuiCore {
             read.host,
             read.port,
             read.play_here,
-            &self.app.snapcast_this_machine_id(),
+            self.app.snapcast_this_machine_id(),
         );
         frame.screen_open = self.gui.snapcast_screen_open;
         frame
