@@ -90,10 +90,12 @@ fn a_source_only_completion_caches_the_source_and_no_pixels() {
     let mut app = make_app_stub();
     let bytes = crate::app::app_stub::test_source(&image(4, 3)).bytes;
     let outcome = decode_fetched(bytes.to_vec(), ImageDecode::SourceOnly);
-    app.images
-        .card_image_tx()
-        .send((KEY.to_owned(), outcome))
-        .expect("the completion channel is open");
+    assert!(
+        app.inbox
+            .card_image_sender()
+            .send((KEY.to_owned(), outcome)),
+        "the completion channel is open"
+    );
 
     app.drain_card_image_completions();
 

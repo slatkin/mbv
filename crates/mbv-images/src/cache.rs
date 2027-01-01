@@ -1,6 +1,5 @@
-use super::{CachedImage, ImageFetchOutcome, ImageFetchReq};
+use super::{CachedImage, ImageFetchReq};
 use crate::title_overlay::DERIVED_SEP;
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 /// How long an interrupted key waits before a surface may fetch it again.
@@ -35,8 +34,6 @@ pub struct ImageCache {
     /// only while `ROW_IMAGE_FETCH_LIMIT` slots or fewer are in flight.
     pending_row_fetches: std::collections::VecDeque<ImageFetchReq>,
     image_fetches_active: usize,
-    card_image_tx: mpsc::Sender<(String, ImageFetchOutcome)>,
-    card_image_rx: mpsc::Receiver<(String, ImageFetchOutcome)>,
     /// Each cached entry's generation: a number that changes every time an
     /// entry is stored under a key. A value derived from an entry (the
     /// terminal protocol that encodes its art) records the generation it was
@@ -67,8 +64,6 @@ impl ImageCache {
         cache_size: usize,
         image_protocol: Option<String>,
         image_protocol_enabled: bool,
-        card_image_tx: mpsc::Sender<(String, ImageFetchOutcome)>,
-        card_image_rx: mpsc::Receiver<(String, ImageFetchOutcome)>,
     ) -> Self {
         Self {
             card_image_states: foldhash::HashMap::default(),
@@ -83,8 +78,6 @@ impl ImageCache {
             pending_image_fetches: std::collections::VecDeque::new(),
             pending_row_fetches: std::collections::VecDeque::new(),
             image_fetches_active: 0,
-            card_image_tx,
-            card_image_rx,
             entry_generations: foldhash::HashMap::default(),
             next_entry_generation: 0,
             cache_size_total: cache_size.saturating_mul(2),
@@ -389,14 +382,6 @@ impl ImageCache {
         self.pending_row_fetches.pop_front()
     }
 
-    /// The fetch could not start (no client yet). The receiver balances the
-    /// in-flight count when it handles this message.
-    pub fn fetch_start_failed(&mut self, key: String) {
-        let _ = self
-            .card_image_tx
-            .send((key, ImageFetchOutcome::Interrupted));
-    }
-
     /// Record a fetch that got no answer. No cache entry is written, because
     /// an entry with no image means the art does not exist.
     pub fn fetch_interrupted(&mut self, key: String) {
@@ -463,15 +448,6 @@ impl ImageCache {
         for evict in evicted {
             self.remove_image(&evict);
         }
-    }
-
-    pub fn try_recv_card_image(&self) -> Result<(String, ImageFetchOutcome), mpsc::TryRecvError> {
-        self.card_image_rx.try_recv()
-    }
-
-    #[must_use]
-    pub fn card_image_tx(&self) -> &mpsc::Sender<(String, ImageFetchOutcome)> {
-        &self.card_image_tx
     }
 
     pub fn reserve_card_image_fetch(

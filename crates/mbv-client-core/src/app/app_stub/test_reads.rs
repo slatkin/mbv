@@ -258,7 +258,7 @@ impl App {
     #[cfg(any(test, feature = "test"))]
     pub fn complete_card_image_for_test(&self, key: &str, img: &image::DynamicImage) {
         let source = crate::app::app_stub::test_source(img);
-        let _ = self.images.card_image_tx().send((
+        let _ = self.inbox.card_image_sender().send((
             key.to_string(),
             mbv_images::ImageFetchOutcome::Image { img: None, source },
         ));

@@ -80,7 +80,6 @@ pub(in crate::app) fn built_app(
     player: mbv_player::PlayerProxy,
     player_rx: std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
 ) -> App {
-    let (card_image_tx, card_image_rx) = std::sync::mpsc::channel();
     let inbox = crate::app::inbox::AppInbox::new();
 
     let config = crate::app::config::Config::default();
@@ -118,8 +117,6 @@ pub(in crate::app) fn built_app(
         image_cache_size: 50,
         image_decode: mbv_images::ImageDecode::Pixels,
         visualizer_glyph: crate::app::config::DEFAULT_VISUALIZER_GLYPH.into(),
-        card_image_tx,
-        card_image_rx,
         inbox,
         idle_feed: None,
     })

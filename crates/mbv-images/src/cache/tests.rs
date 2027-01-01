@@ -2,16 +2,13 @@ use super::{
     CachedImage, INTERRUPTED_FETCH_RETRY_DELAY, ImageCache, ROW_IMAGE_CACHE_CAPACITY,
     ROW_IMAGE_FETCH_LIMIT,
 };
-use std::sync::mpsc;
-
 /// The in-flight limit a Client passes to `take_pending_fetch`: the row limit
 /// plus the two slots a Hero or queue-card fetch keeps free (`MAX_IMAGE_FETCHES`
 /// in `mbv-client-core`).
 const MAX_FETCHES: usize = ROW_IMAGE_FETCH_LIMIT + 2;
 
 fn cache(capacity: usize) -> ImageCache {
-    let (card_image_tx, card_image_rx) = mpsc::channel();
-    let mut cache = ImageCache::new(capacity, None, true, card_image_tx, card_image_rx);
+    let mut cache = ImageCache::new(capacity, None, true);
     cache.set_cache_capacity_for_test(capacity);
     cache
 }

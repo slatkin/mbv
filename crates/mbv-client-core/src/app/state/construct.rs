@@ -130,9 +130,6 @@ impl App {
             opds_library: crate::app::state::opds_library::OpdsLibraryState::default(),
             player: init.player,
             client_waker: client_waker.clone(),
-            library_fetch_events: crate::app::state::library_fetch_events::LibraryFetchEvents::new(
-                client_waker.clone(),
-            ),
             owner_exe: None,
             player_rx: spawn_waking_relay(init.player_rx, client_waker),
             deferred_player_events: std::collections::VecDeque::new(),
@@ -155,8 +152,6 @@ impl App {
                 init.image_cache_size,
                 init.image_protocol,
                 init.image_protocol_enabled,
-                init.card_image_tx,
-                init.card_image_rx,
             ),
             configured_protocol_suffix: "halfblock",
             pending_protocol_encodes: std::collections::VecDeque::new(),

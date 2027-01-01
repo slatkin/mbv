@@ -215,8 +215,6 @@ impl App {
         capabilities: crate::app::state::client_capabilities::ClientCapabilities,
     ) -> Self {
         let inbox = crate::app::inbox::AppInbox::new();
-        let (card_image_tx, card_image_rx) =
-            mpsc::channel::<(String, mbv_images::ImageFetchOutcome)>();
         let ui_config = crate::app::config::load_ui_config().unwrap_or_default();
         let hidden_libraries = app_config.hidden_libraries.clone();
         let library_routes = app_config.library_routes.clone();
@@ -274,8 +272,6 @@ impl App {
             image_cache_size: ui_config.image_cache_size,
             image_decode,
             visualizer_glyph: ui_config.visualizer_glyph,
-            card_image_tx,
-            card_image_rx,
             inbox,
             idle_feed: None,
         });

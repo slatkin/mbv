@@ -6,8 +6,10 @@
 //! kind keep their order, and an event of another kind is never dropped.
 
 use crate::app::state::events::{LibEvent, SessionEvent};
+use crate::app::state::library_fetch_events::LibraryFetchEvent;
 use crate::app::state::types::cast::CastEvent;
 use mbv_audiobookshelf::socket::SocketEvent;
+use mbv_images::ImageFetchOutcome;
 use mbv_snapcast::SnapcastEvent;
 use mbv_ui_model::search_sidebar::GlobalSearchResponse;
 use mbv_ws::WsEvent;
@@ -24,7 +26,9 @@ pub(in crate::app) enum AppEvent {
     Cast(CastEvent),
     NotifAction(String),
     Library(Box<LibEvent>),
+    ClientLibraryFetch(Box<LibraryFetchEvent>),
     Search(GlobalSearchResponse),
+    CardImage(String, ImageFetchOutcome),
     EmbyWs { tag: u64, event: WsEvent },
     AudiobookshelfSocket { tag: u64, event: SocketEvent },
     Snapcast { tag: u64, event: Box<SnapcastEvent> },
@@ -123,6 +127,20 @@ impl AppInbox {
         }
     }
 
+    pub(in crate::app) fn card_image_sender(&self) -> FamilySender<(String, ImageFetchOutcome)> {
+        FamilySender {
+            sender: self.sender(),
+            wrap: |(key, outcome)| AppEvent::CardImage(key, outcome),
+        }
+    }
+
+    pub(in crate::app) fn client_library_fetch_sender(&self) -> FamilySender<LibraryFetchEvent> {
+        FamilySender {
+            sender: self.sender(),
+            wrap: |event| AppEvent::ClientLibraryFetch(Box::new(event)),
+        }
+    }
+
     /// The next Sessions event. Ready events move to `deferred` first.
     pub(in crate::app) fn next_session(&mut self) -> Option<SessionEvent> {
         self.collect_ready();
@@ -151,6 +169,30 @@ impl AppInbox {
     pub(in crate::app) fn next_search(&mut self) -> Option<GlobalSearchResponse> {
         self.collect_ready();
         self.take_deferred(search)
+    }
+
+    /// The next card-image completion. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_card_image(&mut self) -> Option<(String, ImageFetchOutcome)> {
+        self.collect_ready();
+        self.take_deferred(card_image)
+    }
+
+    /// The next Client-only library fetch result. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_client_library_fetch(&mut self) -> Option<LibraryFetchEvent> {
+        self.collect_ready();
+        self.take_deferred(client_library_fetch)
+    }
+
+    /// Wait at most `bound` for a Client-only library fetch result when none is
+    /// ready: the bounded read a test uses, so a broken fetch fails instead of
+    /// hanging.
+    #[cfg(any(test, feature = "test"))]
+    pub(in crate::app) fn recv_client_library_fetch_within(
+        &mut self,
+        bound: Duration,
+    ) -> Option<LibraryFetchEvent> {
+        self.next_client_library_fetch()
+            .or_else(|| self.recv_within(bound, client_library_fetch))
     }
 
     /// The next Emby websocket event with its tag. Ready events move to `deferred` first.
@@ -279,6 +321,22 @@ fn library(event: AppEvent) -> Result<LibEvent, AppEvent> {
 fn search(event: AppEvent) -> Result<GlobalSearchResponse, AppEvent> {
     if let AppEvent::Search(response) = event {
         Ok(response)
+    } else {
+        Err(event)
+    }
+}
+
+fn card_image(event: AppEvent) -> Result<(String, ImageFetchOutcome), AppEvent> {
+    if let AppEvent::CardImage(key, outcome) = event {
+        Ok((key, outcome))
+    } else {
+        Err(event)
+    }
+}
+
+fn client_library_fetch(event: AppEvent) -> Result<LibraryFetchEvent, AppEvent> {
+    if let AppEvent::ClientLibraryFetch(event) = event {
+        Ok(*event)
     } else {
         Err(event)
     }

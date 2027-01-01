@@ -30,16 +30,18 @@ impl App {
     pub fn library_fetch_event_sender(
         &self,
     ) -> crate::app::state::library_fetch_events::LibraryFetchEventSender {
-        self.library_fetch_events.sender()
+        crate::app::state::library_fetch_events::LibraryFetchEventSender::new(
+            self.inbox.client_library_fetch_sender(),
+        )
     }
 
     /// Take one queued Client-only fetch result (design D5 of
-    /// `decouple-client-core`), for the GUI's `ClientTickHost::drain_client_events`
+    /// `decouple-client-core`), for the GUI's `GuiCore::drain_client_event`
     /// and for a test that drains over the `App` it holds.
     pub fn take_one_library_fetch_event(
-        &self,
+        &mut self,
     ) -> Option<crate::app::state::library_fetch_events::LibraryFetchEvent> {
-        self.library_fetch_events.try_take()
+        self.inbox.next_client_library_fetch()
     }
 
     /// Land one Client-only fetch result on this `App`'s channel, as a fetch
@@ -60,10 +62,10 @@ impl App {
     /// it.
     #[cfg(any(test, feature = "test"))]
     pub fn wait_for_one_library_fetch_event_for_test(
-        &self,
+        &mut self,
         timeout: std::time::Duration,
     ) -> Option<crate::app::state::library_fetch_events::LibraryFetchEvent> {
-        self.library_fetch_events.wait_take_for_test(timeout)
+        self.inbox.recv_client_library_fetch_within(timeout)
     }
 
     /// Record the Owner program this Client starts (design D9 of

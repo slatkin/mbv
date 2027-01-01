@@ -38,7 +38,7 @@ fn source_outcome(
 impl App {
     /// Spawn queued image fetches until the in-flight limit is reached. Called
     /// whenever an in-flight fetch completes and frees a slot (see the card-image
-    /// receiver in `images.rs`).
+    /// completions in `drain_card_image_completions`).
     pub(in crate::app) fn drain_image_fetches(&mut self) {
         while let Some(req) = self.images.take_pending_fetch(MAX_IMAGE_FETCHES) {
             self.spawn_image_fetch(req);
@@ -56,7 +56,7 @@ impl App {
     /// re-pushing its TV workspace content (`Model::drain_card_image_completions`).
     pub fn drain_card_image_completions(&mut self) -> CardImageDrain {
         let mut drained = CardImageDrain::default();
-        while let Ok((cache_key, outcome)) = self.images.try_recv_card_image() {
+        while let Some((cache_key, outcome)) = self.inbox.next_card_image() {
             drained.drained = true;
             // The infix is the only Series-family marker, so both live chains
             // (Wide's Thumb-first, narrow's `Primary`) gate without a suffix
@@ -134,7 +134,10 @@ impl App {
                 continue;
             };
             if self.images.begin_local_fetch(&req.cache_key) {
-                let _ = self.images.card_image_tx().send((req.cache_key, outcome));
+                let _ = self
+                    .inbox
+                    .card_image_sender()
+                    .send((req.cache_key, outcome));
                 completed = true;
             }
         }
@@ -147,7 +150,7 @@ impl App {
     /// completion that waited out the idle cadence delayed both its own cache
     /// entry and the slot it frees for the next fetch.
     fn send_card_image_completion(&self, cache_key: String, outcome: ImageFetchOutcome) {
-        let _ = self.images.card_image_tx().send((cache_key, outcome));
+        let _ = self.inbox.card_image_sender().send((cache_key, outcome));
         self.client_waker().wake();
     }
 
@@ -158,7 +161,12 @@ impl App {
         }
         let (server_url, token) = if matches!(req.source, ImageSource::Emby) {
             let Some(client) = self.emby_client() else {
-                self.images.fetch_start_failed(req.cache_key);
+                // The fetch could not start (no client yet). The drain balances
+                // the in-flight count when it handles this completion.
+                let _ = self
+                    .inbox
+                    .card_image_sender()
+                    .send((req.cache_key, ImageFetchOutcome::Interrupted));
                 return;
             };
             let c = client.lock().unwrap();
@@ -186,7 +194,7 @@ impl App {
         } else {
             None
         };
-        let tx = self.images.card_image_tx().clone();
+        let tx = self.inbox.card_image_sender();
         let waker = self.client_waker();
         let decode = self.image_decode;
         std::thread::spawn(move || {

@@ -75,7 +75,7 @@ impl App {
         self.direct_remote_connected = false;
         self.direct_remote_label = None;
         self.direct_remote_session_id = None;
-        self.ws_send_tx = None;
+        self.shutdown_emby_socket();
         self.emby_runtime.committed = None;
         let mut config = self.config.lock().unwrap();
         config.emby_setup = None;

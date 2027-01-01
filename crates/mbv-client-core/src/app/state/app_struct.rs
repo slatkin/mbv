@@ -110,12 +110,6 @@ pub struct App {
     /// installed waker reaches every relay — including one the initial
     /// attach already spawned.
     pub(in crate::app) client_waker: crate::app::ClientWaker,
-    /// The channel the GUI Library's Client-only fetch workers send on (design
-    /// D5 of `decouple-client-core`): the workers clone the sender, and the
-    /// GUI Client's core takes the receiver once it exists. The TUI Client
-    /// never starts one of these fetches, so it never receives an event.
-    pub(in crate::app) library_fetch_events:
-        crate::app::state::library_fetch_events::LibraryFetchEvents,
     /// The Owner program this Client starts (design D9 of
     /// `extract-client-core`). `None` starts
     /// [`crate::app::owner_link::owner_program`]: the `mbv-owner` program

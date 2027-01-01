@@ -37,8 +37,6 @@ pub(in crate::app) struct AppInit {
     pub(in crate::app) image_cache_size: usize,
     pub(in crate::app) image_decode: mbv_images::ImageDecode,
     pub(in crate::app) visualizer_glyph: String,
-    pub(in crate::app) card_image_tx: mpsc::Sender<(String, mbv_images::ImageFetchOutcome)>,
-    pub(in crate::app) card_image_rx: mpsc::Receiver<(String, mbv_images::ImageFetchOutcome)>,
     pub(in crate::app) inbox: crate::app::inbox::AppInbox,
     pub(in crate::app) idle_feed: Option<IdleFeed>,
 }
