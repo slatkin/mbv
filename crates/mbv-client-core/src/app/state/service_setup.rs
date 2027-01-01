@@ -1,7 +1,7 @@
 use crate::app::dispatch::session::service_enable::service_name;
 use crate::app::dispatch::session::service_startup::{
     AudiobookshelfCatalogCompletion, AudiobookshelfCompletion, AudiobookshelfMarkCompletion,
-    AudiobookshelfValidatedCandidate, Completion, EmbySetupCandidate, FilesystemFolderReceiver,
+    AudiobookshelfValidatedCandidate, Completion, EmbySetupCandidate, FilesystemFolderCompletion,
     OpdsStartupCompletion, OpdsValidatedCandidate, SnapcastValidatedCandidate,
     SubsonicStartupCompletion, SubsonicValidatedCandidate,
 };
@@ -11,7 +11,6 @@ use mbv_config::Service;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
-use std::sync::mpsc::TryRecvError;
 
 /// A Service's config and generation queued for a startup attempt.
 pub(in crate::app) struct StartupRequest {
@@ -19,37 +18,11 @@ pub(in crate::app) struct StartupRequest {
     pub(in crate::app) generation: mbv_core::service_runtime::SetupGeneration,
 }
 
-/// A worker thread's channel, with the setup generation it was issued under. A
-/// worker always sends one answer before it exits, so a closed channel with no
-/// answer means it stopped early.
-pub(in crate::app) struct Worker<T> {
-    pub(in crate::app) generation: SetupGeneration,
-    pub(in crate::app) rx: mpsc::Receiver<T>,
-}
-
-/// What a drained [`Worker`] yielded: the answer it sent, or the stop of a
+/// What a drained one-shot worker yielded: the answer it sent, or the stop of a
 /// worker that exited without one.
 pub(in crate::app) enum WorkerAnswer<T> {
     Answered(T),
     Stopped,
-}
-
-/// Take a worker's answer if it has one. An empty slot, or a worker still
-/// running, yields `None` and keeps the worker in place. Otherwise the slot is
-/// emptied and the answer returned with the generation the worker was issued
-/// under.
-pub(in crate::app) fn take_answer<T>(
-    worker: &mut Option<Worker<T>>,
-) -> Option<(SetupGeneration, WorkerAnswer<T>)> {
-    let current = worker.take()?;
-    match current.rx.try_recv() {
-        Ok(answer) => Some((current.generation, WorkerAnswer::Answered(answer))),
-        Err(TryRecvError::Empty) => {
-            *worker = Some(current);
-            None
-        }
-        Err(TryRecvError::Disconnected) => Some((current.generation, WorkerAnswer::Stopped)),
-    }
 }
 
 /// The record of a one-shot worker in flight: the token its answer carries and
@@ -71,6 +44,9 @@ pub(in crate::app) enum ServiceSetupEvent {
     AudiobookshelfStartup(u64, Box<WorkerAnswer<AudiobookshelfCompletion>>),
     AudiobookshelfCatalog(u64, Box<WorkerAnswer<AudiobookshelfCatalogCompletion>>),
     AudiobookshelfMark(u64, Box<WorkerAnswer<AudiobookshelfMarkCompletion>>),
+    SubsonicStartup(u64, Box<WorkerAnswer<SubsonicStartupCompletion>>),
+    OpdsStartup(u64, Box<WorkerAnswer<OpdsStartupCompletion>>),
+    FilesystemFolder(u64, Box<WorkerAnswer<FilesystemFolderCompletion>>),
 }
 
 /// The one answer a one-shot worker thread owns. `answer` consumes the guard
@@ -188,8 +164,8 @@ pub(in crate::app) type SubsonicFolderLoad = Box<
     dyn Fn(
             crate::app::config::Config,
             mbv_core::service_runtime::SetupGeneration,
-        ) -> Worker<SubsonicStartupCompletion>
-        + Send,
+            CompletionGuard<SubsonicStartupCompletion>,
+        ) + Send,
 >;
 
 /// The Filesystem folder read seam (change `add-filesystem-service`, design
@@ -202,8 +178,8 @@ pub(in crate::app) type FilesystemFolderRead = Box<
     dyn Fn(
             Vec<std::path::PathBuf>,
             mbv_core::service_runtime::SetupGeneration,
-        ) -> FilesystemFolderReceiver
-        + Send,
+            CompletionGuard<FilesystemFolderCompletion>,
+        ) + Send,
 >;
 
 /// One Filesystem Music folder read (change `add-filesystem-service`, design
@@ -471,15 +447,16 @@ pub(in crate::app) struct ServiceSetup {
     pub(in crate::app) audiobookshelf_catalog_rx: Option<WorkerInFlight>,
     /// Record of the finished-state mark worker in flight (design D5).
     pub(in crate::app) audiobookshelf_mark_rx: Option<WorkerInFlight>,
-    /// Worker for a Subsonic startup attempt.
-    pub(in crate::app) subsonic_startup_rx: Option<Worker<SubsonicStartupCompletion>>,
+    /// Record of the Subsonic startup worker in flight, or of the Music folder
+    /// load that replaced it.
+    pub(in crate::app) subsonic_startup_rx: Option<WorkerInFlight>,
     /// Config and generation queued for Subsonic startup.
     pub(in crate::app) subsonic_startup_request: Option<StartupRequest>,
-    /// Worker for a Filesystem folder read, which the launch and every enable
-    /// issue.
-    pub(in crate::app) filesystem_folder_rx: Option<FilesystemFolderReceiver>,
-    /// Worker for an OPDS startup attempt.
-    pub(in crate::app) opds_startup_rx: Option<Worker<OpdsStartupCompletion>>,
+    /// Record of the Filesystem folder read in flight, which the launch and
+    /// every enable issue.
+    pub(in crate::app) filesystem_folder_rx: Option<WorkerInFlight>,
+    /// Record of the OPDS startup worker in flight.
+    pub(in crate::app) opds_startup_rx: Option<WorkerInFlight>,
     /// Config and generation queued for OPDS startup.
     pub(in crate::app) opds_startup_request: Option<StartupRequest>,
     /// Emby's typed setup slot (design D1): its attempt and facts.

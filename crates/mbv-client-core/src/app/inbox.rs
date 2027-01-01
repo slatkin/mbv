@@ -7,7 +7,7 @@
 
 use crate::app::dispatch::session::service_startup::{
     AudiobookshelfCatalogCompletion, AudiobookshelfCompletion, AudiobookshelfMarkCompletion,
-    Completion,
+    Completion, FilesystemFolderCompletion, OpdsStartupCompletion, SubsonicStartupCompletion,
 };
 use crate::app::state::events::{LibEvent, SessionEvent};
 use crate::app::state::library_fetch_events::LibraryFetchEvent;
@@ -425,6 +425,45 @@ impl AppInbox {
     ) -> Option<(u64, WorkerAnswer<AudiobookshelfMarkCompletion>)> {
         self.next_service_setup(|event| {
             if let ServiceSetupEvent::AudiobookshelfMark(token, answer) = event {
+                Ok((token, *answer))
+            } else {
+                Err(event)
+            }
+        })
+    }
+
+    /// The next Subsonic startup answer with its token. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_subsonic_startup(
+        &mut self,
+    ) -> Option<(u64, WorkerAnswer<SubsonicStartupCompletion>)> {
+        self.next_service_setup(|event| {
+            if let ServiceSetupEvent::SubsonicStartup(token, answer) = event {
+                Ok((token, *answer))
+            } else {
+                Err(event)
+            }
+        })
+    }
+
+    /// The next OPDS startup answer with its token. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_opds_startup(
+        &mut self,
+    ) -> Option<(u64, WorkerAnswer<OpdsStartupCompletion>)> {
+        self.next_service_setup(|event| {
+            if let ServiceSetupEvent::OpdsStartup(token, answer) = event {
+                Ok((token, *answer))
+            } else {
+                Err(event)
+            }
+        })
+    }
+
+    /// The next Filesystem folder read answer with its token. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_filesystem_folder(
+        &mut self,
+    ) -> Option<(u64, WorkerAnswer<FilesystemFolderCompletion>)> {
+        self.next_service_setup(|event| {
+            if let ServiceSetupEvent::FilesystemFolder(token, answer) = event {
                 Ok((token, *answer))
             } else {
                 Err(event)

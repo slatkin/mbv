@@ -144,11 +144,7 @@ fn apply_app_stub_defaults(app: &mut App) {
     app.filesystem_music = crate::app::state::app_struct::FilesystemMusic::new(
         crate::app::state::service_setup::FilesystemMusicReads::nothing(),
     );
-    app.filesystem_folder_read = Box::new(|_folders, generation| {
-        let (tx, rx) = std::sync::mpsc::channel();
-        drop(tx);
-        crate::app::dispatch::session::service_startup::FilesystemFolderReceiver { generation, rx }
-    });
+    app.filesystem_folder_read = Box::new(|_folders, _generation, _guard| {});
     // The Snapcast setup validation never leaves the process in a stub: a
     // test that drives a submit installs its own stub, so every other
     // stubbed submit arms no attempt and never opens a real connection to

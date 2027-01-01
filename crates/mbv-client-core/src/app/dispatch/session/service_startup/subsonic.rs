@@ -8,7 +8,7 @@
 //! Each worker always sends one completion before it exits; the drain and the
 //! completion appliers generation-gate it.
 
-use crate::app::state::service_setup::Worker;
+use crate::app::state::service_setup::CompletionGuard;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_queue::ServiceKind;
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient, SubsonicError};
@@ -147,16 +147,15 @@ pub(in crate::app) fn subsonic_client(
 pub(in crate::app) fn start_subsonic_startup(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> Worker<SubsonicStartupCompletion> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<SubsonicStartupCompletion>,
+) {
     std::thread::spawn(move || {
         let result = subsonic_client(&config).and_then(|client| {
             client.ping()?;
             Ok(SubsonicWorkerStep::Pinged(client))
         });
-        let _ = tx.send(SubsonicStartupCompletion { generation, result });
+        guard.answer(SubsonicStartupCompletion { generation, result });
     });
-    Worker { generation, rx }
 }
 
 /// The shared Music folder load: `getMusicFolders` for the committed setup,
@@ -169,12 +168,11 @@ pub(in crate::app) fn start_subsonic_startup(
 pub(in crate::app) fn start_subsonic_folder_load(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> Worker<SubsonicStartupCompletion> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<SubsonicStartupCompletion>,
+) {
     std::thread::spawn(move || {
         let result = subsonic_client(&config)
             .and_then(|client| client.music_folders().map(SubsonicWorkerStep::Listed));
-        let _ = tx.send(SubsonicStartupCompletion { generation, result });
+        guard.answer(SubsonicStartupCompletion { generation, result });
     });
-    Worker { generation, rx }
 }

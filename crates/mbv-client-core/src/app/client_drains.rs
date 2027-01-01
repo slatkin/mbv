@@ -13,7 +13,6 @@
 //! that seam, named on each method. The shell's Client-owned half is in
 //! the TUI shell's `run::drains`.
 
-use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 
 use mbv_ctrl::player::PlayerEvent;
@@ -22,9 +21,7 @@ use crate::app::App;
 use crate::app::dispatch::library::stores::ClientLibraryStores;
 use crate::app::dispatch::session::player_event::PlayerEventFlow;
 use crate::app::state::playback::HomeContent;
-use crate::app::state::service_setup::{
-    SetupService, WorkerAnswer, take_answer, take_in_flight_answer,
-};
+use crate::app::state::service_setup::{SetupService, WorkerAnswer, take_in_flight_answer};
 
 /// A Client-owned lifecycle event the App hands back instead of handling: the
 /// process side it acts on belongs to the Client.
@@ -161,23 +158,20 @@ impl App {
     /// Drain the Filesystem folder read (change `add-filesystem-service`, task
     /// 7.1), answering whether it produced work.
     fn drain_filesystem_worker(&mut self) -> bool {
-        let Some(worker) = self.setup.filesystem_folder_rx.take() else {
+        let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.filesystem_folder_rx, || {
+                self.inbox.next_filesystem_folder()
+            })
+        else {
             return false;
         };
-        match worker.rx.try_recv() {
-            Ok(completion) => {
+        match answer {
+            WorkerAnswer::Answered(completion) => {
                 self.apply_filesystem_folder_completion(completion);
-                true
             }
-            Err(TryRecvError::Empty) => {
-                self.setup.filesystem_folder_rx = Some(worker);
-                false
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.handle_filesystem_folder_worker_disconnect(worker.generation);
-                true
-            }
+            WorkerAnswer::Stopped => self.handle_filesystem_folder_worker_disconnect(generation),
         }
+        true
     }
 
     /// Drain the three OPDS Service channels (change `add-opds-ebook-reader`,
@@ -194,7 +188,11 @@ impl App {
                 App::apply_opds_setup_completion,
             )
             .is_some();
-        if let Some((generation, answer)) = take_answer(&mut self.setup.opds_startup_rx) {
+        if let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.opds_startup_rx, || {
+                self.inbox.next_opds_startup()
+            })
+        {
             produced = true;
             match answer {
                 WorkerAnswer::Answered(completion) => {
@@ -218,7 +216,11 @@ impl App {
                 App::apply_subsonic_setup_completion,
             )
             .is_some();
-        if let Some((generation, answer)) = take_answer(&mut self.setup.subsonic_startup_rx) {
+        if let Some((generation, answer)) =
+            take_in_flight_answer(&mut self.setup.subsonic_startup_rx, || {
+                self.inbox.next_subsonic_startup()
+            })
+        {
             produced = true;
             match answer {
                 WorkerAnswer::Answered(completion) => {

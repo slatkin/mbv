@@ -151,10 +151,14 @@ impl App {
                     config.subsonic_setup.is_some(),
                     mbv_config::load_service_secret(ServiceKind::Subsonic).is_some(),
                 ) {
-                    self.setup.subsonic_startup_rx = Some(
-                        crate::app::dispatch::session::service_startup::start_subsonic_startup(
-                            config, generation,
-                        ),
+                    let (in_flight, guard) = CompletionGuard::issue(
+                        self.inbox.sender(),
+                        generation,
+                        ServiceSetupEvent::SubsonicStartup,
+                    );
+                    self.setup.subsonic_startup_rx = Some(in_flight);
+                    crate::app::dispatch::session::service_startup::start_subsonic_startup(
+                        config, generation, guard,
                     );
                 }
             }
@@ -163,10 +167,14 @@ impl App {
                     config.opds_setup.is_some(),
                     mbv_config::load_opds_secret().is_some(),
                 ) {
-                    self.setup.opds_startup_rx = Some(
-                        crate::app::dispatch::session::service_startup::start_opds_startup(
-                            config, generation,
-                        ),
+                    let (in_flight, guard) = CompletionGuard::issue(
+                        self.inbox.sender(),
+                        generation,
+                        ServiceSetupEvent::OpdsStartup,
+                    );
+                    self.setup.opds_startup_rx = Some(in_flight);
+                    crate::app::dispatch::session::service_startup::start_opds_startup(
+                        config, generation, guard,
                     );
                 }
             }

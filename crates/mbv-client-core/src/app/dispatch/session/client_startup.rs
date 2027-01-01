@@ -98,10 +98,13 @@ impl App {
         // and credential kept (task 8.4).
         if config.service_enabled(Service::Subsonic) {
             if let Some(request) = self.setup.subsonic_startup_request.take() {
-                self.setup.subsonic_startup_rx = Some(service_startup::start_subsonic_startup(
-                    request.config,
+                let (in_flight, guard) = CompletionGuard::issue(
+                    self.inbox.sender(),
                     request.generation,
-                ));
+                    ServiceSetupEvent::SubsonicStartup,
+                );
+                self.setup.subsonic_startup_rx = Some(in_flight);
+                service_startup::start_subsonic_startup(request.config, request.generation, guard);
             }
         } else {
             self.setup.subsonic_startup_request = None;
@@ -114,10 +117,13 @@ impl App {
         // and credential kept.
         if config.service_enabled(Service::Opds) {
             if let Some(request) = self.setup.opds_startup_request.take() {
-                self.setup.opds_startup_rx = Some(service_startup::start_opds_startup(
-                    request.config,
+                let (in_flight, guard) = CompletionGuard::issue(
+                    self.inbox.sender(),
                     request.generation,
-                ));
+                    ServiceSetupEvent::OpdsStartup,
+                );
+                self.setup.opds_startup_rx = Some(in_flight);
+                service_startup::start_opds_startup(request.config, request.generation, guard);
             }
         } else {
             self.setup.opds_startup_request = None;

@@ -7,6 +7,7 @@
 
 use crate::app::App;
 use crate::app::dispatch::session::service_startup::FilesystemFolderCompletion;
+use crate::app::state::service_setup::{CompletionGuard, ServiceSetupEvent};
 use mbv_config::Service;
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_music_model::MusicService;
@@ -44,7 +45,13 @@ impl App {
             )
         };
         let generation = self.filesystem_runtime.begin_read(enabled);
-        self.setup.filesystem_folder_rx = Some((self.filesystem_folder_read)(folders, generation));
+        let (in_flight, guard) = CompletionGuard::issue(
+            self.inbox.sender(),
+            generation,
+            ServiceSetupEvent::FilesystemFolder,
+        );
+        self.setup.filesystem_folder_rx = Some(in_flight);
+        (self.filesystem_folder_read)(folders, generation, guard);
     }
 
     /// Apply a Filesystem folder read (design D3): each folder's own answer is

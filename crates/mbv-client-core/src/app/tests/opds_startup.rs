@@ -7,7 +7,7 @@ use super::*;
 use crate::app::config::TestStateDirGuard;
 use crate::app::dispatch::session::service_startup::OpdsStartupCompletion;
 use crate::app::state::service_runtime::OpdsConnection;
-use crate::app::state::service_setup::Worker;
+use crate::app::state::service_setup::WorkerInFlight;
 use mbv_config::Service;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_opds::{KosyncStatus, OpdsClient, OpdsError};
@@ -191,7 +191,7 @@ fn opds_starts_beside_the_other_services() {
     assert!(app.setup.emby_startup_rx.is_some(), "Emby starts");
     assert!(app.setup.subsonic_startup_rx.is_some(), "Subsonic starts");
     assert!(app.setup.opds_startup_rx.is_some(), "OPDS starts");
-    let opds: &Worker<OpdsStartupCompletion> = app
+    let opds: &WorkerInFlight = app
         .setup
         .opds_startup_rx
         .as_ref()

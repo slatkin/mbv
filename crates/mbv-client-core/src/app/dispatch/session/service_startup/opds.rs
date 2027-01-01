@@ -13,7 +13,7 @@
 //! completion appliers generation-gate it.
 
 use crate::app::state::service_runtime::OpdsConnection;
-use crate::app::state::service_setup::Worker;
+use crate::app::state::service_setup::CompletionGuard;
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_opds::{OpdsClient, OpdsError};
 use std::sync::mpsc;
@@ -94,13 +94,12 @@ pub(in crate::app) fn start_opds_setup_test(
 pub(in crate::app) fn start_opds_startup(
     config: crate::app::config::Config,
     generation: SetupGeneration,
-) -> Worker<OpdsStartupCompletion> {
-    let (tx, rx) = mpsc::channel();
+    guard: CompletionGuard<OpdsStartupCompletion>,
+) {
     std::thread::spawn(move || {
         let result = opds_client(&config).and_then(check_connection);
-        let _ = tx.send(OpdsStartupCompletion { generation, result });
+        guard.answer(OpdsStartupCompletion { generation, result });
     });
-    Worker { generation, rx }
 }
 
 /// The state an OPDS failure reports (spec `opds-service` *OPDS is a singleton

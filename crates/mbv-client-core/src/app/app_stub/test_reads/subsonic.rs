@@ -12,7 +12,6 @@ use super::super::App;
 use crate::app::dispatch::session::service_startup::{
     SubsonicSetupRequest, SubsonicStartupCompletion, SubsonicValidatedCandidate, SubsonicWorkerStep,
 };
-use crate::app::state::service_setup::Worker;
 
 /// What the next Subsonic setup Save answers: the candidate a server that
 /// accepts the typed values yields, or the failure a refusing one reports.
@@ -128,13 +127,11 @@ impl App {
         &mut self,
         folders: Vec<mbv_subsonic::MusicFolder>,
     ) {
-        self.subsonic_folder_load = Box::new(move |_config, generation| {
-            let (tx, rx) = std::sync::mpsc::channel();
-            let _ = tx.send(SubsonicStartupCompletion {
+        self.subsonic_folder_load = Box::new(move |_config, generation, guard| {
+            guard.answer(SubsonicStartupCompletion {
                 generation,
                 result: Ok(SubsonicWorkerStep::Listed(folders.clone())),
             });
-            Worker { generation, rx }
         });
     }
 
