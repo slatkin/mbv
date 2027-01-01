@@ -1,9 +1,10 @@
 use mbv_core::service_runtime::{ServiceState, SetupGeneration};
 use mbv_emby::EmbyClient;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 
 use crate::app::App;
 use crate::app::dispatch::session::service_startup::EmbySetupCandidate;
+use crate::app::inbox::AppEvent;
 use crate::app::state::playback::HomeContent;
 use crate::app::state::service_setup::{SetupCompletion, SetupService, WorkerAnswer, take_answer};
 
@@ -61,6 +62,14 @@ impl App {
         }
     }
 
+    /// Shut the Emby websocket worker down and forget its handle. The tag
+    /// does not move, so events the socket already buffered still apply.
+    pub(in crate::app) fn shutdown_emby_socket(&mut self) {
+        if let Some(socket) = self.ws_send_tx.take() {
+            socket.shutdown();
+        }
+    }
+
     /// The failure half of an Emby startup attempt's completion: classify
     /// the failure into the runtime state, clear the saved credential when
     /// Emby rejected it, and flash the result.
@@ -74,7 +83,7 @@ impl App {
         self.fail_emby_service(state);
         if state == mbv_core::service_runtime::ServiceState::NeedsAuthentication {
             self.emby_runtime.committed = None;
-            self.ws_send_tx = None;
+            self.shutdown_emby_socket();
             let deletion = delete_secret(mbv_queue::ServiceKind::Emby);
             let message = match deletion {
                 Ok(()) => {
@@ -143,11 +152,15 @@ impl App {
             // application wait on the Emby agent timeout.
             let capability_client = client.clone();
             std::thread::spawn(move || capability_client.register_capabilities());
-            let (ws_tx, ws_rx) = mpsc::channel();
+            // The replaced socket stops on its shutdown request, and its
+            // buffered events go stale when the tag moves.
+            self.shutdown_emby_socket();
+            self.ws_tag += 1;
+            let tag = self.ws_tag;
+            let sender = self.inbox.sender();
             self.ws_send_tx = Some(mbv_ws::start(ws_url, move |event| {
-                ws_tx.send(event).is_ok()
+                sender.send(AppEvent::EmbyWs { tag, event })
             }));
-            self.ws_rx = ws_rx;
         }
         self.emby_runtime.committed = Some(Arc::new(Mutex::new(client)));
         let content = self.apply_emby_bootstrap(bootstrap);

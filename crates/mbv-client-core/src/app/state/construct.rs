@@ -6,7 +6,6 @@ use indexmap::IndexMap;
 use mbv_ui_model::layout::LEFT_WIDTH_DEFAULT;
 use mbv_ui_model::settings::{PanelFocus, PanelMode};
 use mbv_ui_model::tab_selection::TabSelection;
-use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 mod remote;
@@ -36,11 +35,6 @@ fn load_position_state_without_pills() -> mbv_queue::LibraryPositionState {
         }
     }
     state
-}
-
-fn detached_socket_rx() -> mpsc::Receiver<mbv_audiobookshelf::socket::SocketEvent> {
-    let (_, rx) = mpsc::channel();
-    rx
 }
 
 impl App {
@@ -143,9 +137,9 @@ impl App {
             player_rx: spawn_waking_relay(init.player_rx, client_waker),
             deferred_player_events: std::collections::VecDeque::new(),
             deferred_home_events: std::collections::VecDeque::new(),
-            ws_rx: init.ws_rx,
+            ws_tag: init.ws_tag,
             ws_send_tx: init.ws_send_tx,
-            audiobookshelf_socket_rx: init.audiobookshelf_socket_rx,
+            audiobookshelf_socket_tag: init.audiobookshelf_socket_tag,
             audiobookshelf_socket_tx: init.audiobookshelf_socket_tx,
             audiobookshelf_socket_generation: init.audiobookshelf_socket_generation,
             local_view: init.local_view,

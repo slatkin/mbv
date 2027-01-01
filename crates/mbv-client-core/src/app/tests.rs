@@ -34,6 +34,8 @@ mod daemon_bootstrap;
 #[cfg(test)]
 mod emby_layout;
 #[cfg(test)]
+mod emby_socket_tag;
+#[cfg(test)]
 mod feeds;
 #[cfg(test)]
 mod filesystem_browse;

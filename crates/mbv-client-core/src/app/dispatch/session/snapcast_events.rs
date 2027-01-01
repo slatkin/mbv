@@ -26,6 +26,7 @@ use mbv_snapcast::{
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use crate::app::dispatch::session::snapcast_intents::snapcast_slider_key;
+use crate::app::inbox::AppEvent;
 
 impl App {
     /// Start the Snapcast worker for one server endpoint and record the
@@ -34,14 +35,19 @@ impl App {
     /// every event carrying that token.
     pub(in crate::app) fn start_snapcast_worker(&mut self, setup: &mbv_config::SnapcastSetup) {
         let tag = self.snapcast_runtime.record_worker_start();
-        let event_tx = self.snapcast_runtime.event_tx.clone();
+        let sender = self.inbox.sender();
         self.snapcast_runtime.sender = Some(mbv_snapcast::start(
             crate::app::dispatch::session::snapcast_setup_input::endpoint(
                 &setup.host,
                 setup.port,
                 setup.tls.as_ref(),
             ),
-            move |event| event_tx.send((tag, event)).is_ok(),
+            move |event| {
+                sender.send(AppEvent::Snapcast {
+                    tag,
+                    event: Box::new(event),
+                })
+            },
         ));
     }
 

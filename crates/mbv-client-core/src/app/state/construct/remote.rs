@@ -1,4 +1,4 @@
-use super::{App, detached_socket_rx};
+use super::App;
 use crate::app::state::bootstrap::{LocalDaemonBootstrap, bootstrap_legacy_queue};
 use crate::app::state::queue_view::QueueView;
 use crate::app::state::service_runtime::{
@@ -215,7 +215,6 @@ impl App {
         capabilities: crate::app::state::client_capabilities::ClientCapabilities,
     ) -> Self {
         let inbox = crate::app::inbox::AppInbox::new();
-        let (_, ws_rx) = mpsc::channel::<mbv_ws::WsEvent>();
         let (card_image_tx, card_image_rx) =
             mpsc::channel::<(String, mbv_images::ImageFetchOutcome)>();
         let ui_config = crate::app::config::load_ui_config().unwrap_or_default();
@@ -257,9 +256,9 @@ impl App {
             ),
             player,
             player_rx,
-            ws_rx,
+            ws_tag: 0,
             ws_send_tx: None,
-            audiobookshelf_socket_rx: detached_socket_rx(),
+            audiobookshelf_socket_tag: 0,
             audiobookshelf_socket_tx: None,
             audiobookshelf_socket_generation: None,
             local_view,

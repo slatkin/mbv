@@ -6,7 +6,6 @@ use crate::app::state::service_runtime::{
 use mbv_ctrl::player::PlayerEvent;
 use mbv_player::PlayerProxy;
 use mbv_ui_model::feed::IdleFeed;
-use mbv_ws::WsEvent;
 use std::sync::{Arc, Mutex, mpsc};
 
 pub(in crate::app) struct AppInit {
@@ -19,10 +18,9 @@ pub(in crate::app) struct AppInit {
     pub(in crate::app) filesystem_runtime: FilesystemRuntime,
     pub(in crate::app) player: PlayerProxy,
     pub(in crate::app) player_rx: mpsc::Receiver<PlayerEvent>,
-    pub(in crate::app) ws_rx: mpsc::Receiver<WsEvent>,
+    pub(in crate::app) ws_tag: u64,
     pub(in crate::app) ws_send_tx: Option<mbv_ws::WsSender>,
-    pub(in crate::app) audiobookshelf_socket_rx:
-        mpsc::Receiver<mbv_audiobookshelf::socket::SocketEvent>,
+    pub(in crate::app) audiobookshelf_socket_tag: u64,
     pub(in crate::app) audiobookshelf_socket_tx: Option<mpsc::Sender<()>>,
     pub(in crate::app) audiobookshelf_socket_generation:
         Option<mbv_core::service_runtime::SetupGeneration>,

@@ -372,21 +372,43 @@ impl App {
     /// content it presents after each event; `UserDataChanged` refetches
     /// Continue Watching inside the handler.
     pub fn drain_ws_event(&mut self) -> bool {
-        let Ok(event) = self.ws_rx.try_recv() else {
+        let Some(event) = self.next_current_ws_event() else {
             return false;
         };
         self.handle_ws_event(event);
         true
     }
 
+    /// The next Emby websocket event of the current socket. A stale event is
+    /// skipped, so it never ends the drain early.
+    pub(in crate::app) fn next_current_ws_event(&mut self) -> Option<mbv_ws::WsEvent> {
+        while let Some((tag, event)) = self.inbox.next_emby_ws() {
+            if tag == self.ws_tag {
+                return Some(event);
+            }
+        }
+        None
+    }
+
     /// Drain one Audiobookshelf socket event into the App. A Client projects
     /// the content it presents after each event.
     pub fn drain_audiobookshelf_socket_event(&mut self) -> bool {
-        let Ok(event) = self.audiobookshelf_socket_rx.try_recv() else {
+        let Some(event) = self.next_current_socket_event() else {
             return false;
         };
         self.handle_audiobookshelf_socket_event(event);
         true
+    }
+
+    /// The next Audiobookshelf socket event of the current socket. A stale
+    /// event is skipped, so it never ends the drain early.
+    fn next_current_socket_event(&mut self) -> Option<mbv_audiobookshelf::socket::SocketEvent> {
+        while let Some((tag, event)) = self.inbox.next_audiobookshelf_socket() {
+            if tag == self.audiobookshelf_socket_tag {
+                return Some(event);
+            }
+        }
+        None
     }
 
     /// Drain every pending Snapcast worker event into the App
@@ -394,7 +416,7 @@ impl App {
     /// `dispatch::session::snapcast_events`. `true` when any event arrived.
     pub fn drain_snapcast_events(&mut self) -> bool {
         let mut had_events = false;
-        while let Ok((tag, event)) = self.snapcast_runtime.event_rx.try_recv() {
+        while let Some((tag, event)) = self.inbox.next_snapcast() {
             had_events = true;
             self.handle_snapcast_event(tag, event);
         }

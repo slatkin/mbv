@@ -26,7 +26,7 @@ use mbv_ui_model::playback::QueueLink;
 use mbv_ui_model::settings::{PanelFocus, PanelMode, SettingsDestination};
 use mbv_ui_model::tab_selection::TabSelection;
 use mbv_visualizer::{PipeWireWorker, StereoSampleWindow};
-use mbv_ws::WsEvent;
+
 use std::sync::mpsc;
 use std::time::Instant;
 
@@ -133,9 +133,12 @@ pub struct App {
     /// Player events deferred from the suspended home link during a Local
     /// queue-op answer pump; only the home-link drain may interpret them.
     pub(in crate::app) deferred_home_events: std::collections::VecDeque<PlayerEvent>,
-    pub(in crate::app) ws_rx: mpsc::Receiver<WsEvent>,
-    pub(in crate::app) audiobookshelf_socket_rx:
-        mpsc::Receiver<mbv_audiobookshelf::socket::SocketEvent>,
+    /// The tag of the current Emby websocket. It moves on each replacement,
+    /// so a replaced socket's buffered events are ignored.
+    pub(in crate::app) ws_tag: u64,
+    /// The tag of the current Audiobookshelf socket. It moves on each stop
+    /// and start, so a stopped socket's buffered events are ignored.
+    pub(in crate::app) audiobookshelf_socket_tag: u64,
     pub(in crate::app) audiobookshelf_socket_tx: Option<mpsc::Sender<()>>,
     pub(in crate::app) audiobookshelf_socket_generation:
         Option<mbv_core::service_runtime::SetupGeneration>,

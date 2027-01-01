@@ -7,18 +7,27 @@
 
 use crate::app::state::events::{LibEvent, SessionEvent};
 use crate::app::state::types::cast::CastEvent;
+use mbv_audiobookshelf::socket::SocketEvent;
+use mbv_snapcast::SnapcastEvent;
 use mbv_ui_model::search_sidebar::GlobalSearchResponse;
+use mbv_ws::WsEvent;
 use std::collections::VecDeque;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 /// An asynchronous event that reaches `App` through the mailbox.
+///
+/// The worker events carry the tag of the connection or worker start that
+/// produced them. `App` ignores an event whose tag is no longer current.
 pub(in crate::app) enum AppEvent {
     Sessions(Box<SessionEvent>),
     Cast(CastEvent),
     NotifAction(String),
     Library(Box<LibEvent>),
     Search(GlobalSearchResponse),
+    EmbyWs { tag: u64, event: WsEvent },
+    AudiobookshelfSocket { tag: u64, event: SocketEvent },
+    Snapcast { tag: u64, event: Box<SnapcastEvent> },
 }
 
 /// A cloneable handle onto the mailbox. `send` returns `false` only when the
@@ -144,6 +153,24 @@ impl AppInbox {
         self.take_deferred(search)
     }
 
+    /// The next Emby websocket event with its tag. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_emby_ws(&mut self) -> Option<(u64, WsEvent)> {
+        self.collect_ready();
+        self.take_deferred(emby_ws)
+    }
+
+    /// The next Audiobookshelf socket event with its tag. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_audiobookshelf_socket(&mut self) -> Option<(u64, SocketEvent)> {
+        self.collect_ready();
+        self.take_deferred(audiobookshelf_socket)
+    }
+
+    /// The next Snapcast worker event with its tag. Ready events move to `deferred` first.
+    pub(in crate::app) fn next_snapcast(&mut self) -> Option<(u64, SnapcastEvent)> {
+        self.collect_ready();
+        self.take_deferred(snapcast)
+    }
+
     /// The first Sessions event already in `deferred`, without reading `rx`.
     pub(in crate::app) fn take_deferred_session(&mut self) -> Option<SessionEvent> {
         self.take_deferred(session)
@@ -252,6 +279,30 @@ fn library(event: AppEvent) -> Result<LibEvent, AppEvent> {
 fn search(event: AppEvent) -> Result<GlobalSearchResponse, AppEvent> {
     if let AppEvent::Search(response) = event {
         Ok(response)
+    } else {
+        Err(event)
+    }
+}
+
+fn emby_ws(event: AppEvent) -> Result<(u64, WsEvent), AppEvent> {
+    if let AppEvent::EmbyWs { tag, event } = event {
+        Ok((tag, event))
+    } else {
+        Err(event)
+    }
+}
+
+fn audiobookshelf_socket(event: AppEvent) -> Result<(u64, SocketEvent), AppEvent> {
+    if let AppEvent::AudiobookshelfSocket { tag, event } = event {
+        Ok((tag, event))
+    } else {
+        Err(event)
+    }
+}
+
+fn snapcast(event: AppEvent) -> Result<(u64, SnapcastEvent), AppEvent> {
+    if let AppEvent::Snapcast { tag, event } = event {
+        Ok((tag, *event))
     } else {
         Err(event)
     }

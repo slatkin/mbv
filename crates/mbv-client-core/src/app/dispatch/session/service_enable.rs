@@ -175,7 +175,7 @@ impl App {
             Service::Emby => {
                 // The client and its websocket are the connection: dropping
                 // both closes it.
-                self.ws_send_tx = None;
+                self.shutdown_emby_socket();
                 self.emby_runtime.remove_setup();
                 self.emby_runtime.state = ServiceState::Disabled;
             }

@@ -13,8 +13,21 @@ fn app_with_started_worker() -> (App, u64) {
     (app, tag)
 }
 
+/// Post one worker event into the App's mailbox under `tag`, as the worker
+/// does through its emit closure.
+pub(super) fn inject(app: &App, tag: u64, event: SnapcastEvent) {
+    assert!(
+        app.inbox
+            .sender()
+            .send(crate::app::inbox::AppEvent::Snapcast {
+                tag,
+                event: Box::new(event),
+            })
+    );
+}
+
 fn send(app: &mut App, tag: u64, event: SnapcastEvent) {
-    app.snapcast_runtime.event_tx.send((tag, event)).unwrap();
+    inject(app, tag, event);
     assert!(app.drain_snapcast_events());
 }
 

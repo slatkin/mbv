@@ -80,7 +80,6 @@ pub(in crate::app) fn built_app(
     player: mbv_player::PlayerProxy,
     player_rx: std::sync::mpsc::Receiver<mbv_ctrl::player::PlayerEvent>,
 ) -> App {
-    let (_, ws_rx) = std::sync::mpsc::channel();
     let (card_image_tx, card_image_rx) = std::sync::mpsc::channel();
     let inbox = crate::app::inbox::AppInbox::new();
 
@@ -101,12 +100,9 @@ pub(in crate::app) fn built_app(
         ),
         player,
         player_rx,
-        ws_rx,
+        ws_tag: 0,
         ws_send_tx: None,
-        audiobookshelf_socket_rx: {
-            let (_, rx) = std::sync::mpsc::channel();
-            rx
-        },
+        audiobookshelf_socket_tag: 0,
         audiobookshelf_socket_tx: None,
         audiobookshelf_socket_generation: None,
         local_view: QueueView::default(),

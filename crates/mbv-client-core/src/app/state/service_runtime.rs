@@ -5,7 +5,6 @@ use mbv_opds::{KosyncStatus, OpdsClient};
 use mbv_snapcast::{Coalesced, PendingRequest, RpcRequests, SnapState, SnapcastSender};
 use mbv_subsonic::{MusicFolder, SubsonicClient};
 use std::path::PathBuf;
-use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
 /// The setup gate every per-Service runtime owns (issue 1109): the generation
@@ -478,8 +477,8 @@ impl FilesystemRuntime {
 
 /// The concrete Snapcast runtime (change `add-snapcast-service`, design D3)./// Snapcast is unauthenticated, so its state is never `NeedsAuthentication`,
 /// and its setup commits no payload. The worker starts only through setup or
-/// startup, so `sender` stays `None` until then; `event_tx` is cloned into the
-/// worker at its start and `event_rx` drains on the Client tick. `snap_state`
+/// startup, so `sender` stays `None` until then. Each event of the worker is a
+/// mailbox event carrying the worker start's tag. `snap_state`
 /// is the last server snapshot the worker reported; `pending` maps one
 /// in-flight request id to what it asked, so a response can be applied and an
 /// error can name its action.
@@ -495,8 +494,6 @@ pub(in crate::app) struct SnapcastRuntime {
     /// mutating what came after it.
     worker_tag: u64,
     pub(in crate::app) sender: Option<SnapcastSender>,
-    pub(in crate::app) event_tx: mpsc::Sender<(u64, mbv_snapcast::SnapcastEvent)>,
-    pub(in crate::app) event_rx: mpsc::Receiver<(u64, mbv_snapcast::SnapcastEvent)>,
     pub(in crate::app) snap_state: Option<SnapState>,
     pub(in crate::app) pending: std::collections::HashMap<u64, PendingRequest>,
     /// This machine's Snapclient identity (`mbv-` and the host name), read
@@ -520,14 +517,11 @@ pub(in crate::app) struct SnapcastRuntime {
 impl SnapcastRuntime {
     #[must_use]
     pub fn new(configured: bool) -> Self {
-        let (event_tx, event_rx) = mpsc::channel();
         Self {
             gate: SetupGate::new(configured),
             worker_generation: None,
             worker_tag: 0,
             sender: None,
-            event_tx,
-            event_rx,
             snap_state: None,
             pending: std::collections::HashMap::new(),
             this_machine_id: mbv_snapcast::host_id(),
@@ -616,12 +610,10 @@ impl SnapcastRuntime {
         if let Some(sender) = self.sender.take() {
             sender.shutdown();
         }
+        // Clearing the generation makes every event the stopped worker
+        // already reported fail the tag check when it is read.
         self.worker_generation = None;
         self.drop_held_state();
-        // Events the stopped worker already reported are stale the moment
-        // the held state drops; drain them so a replacement never applies
-        // them to its fresh state.
-        while self.event_rx.try_recv().is_ok() {}
     }
 
     /// Drop the server state and every fact that depends on it: the pending
@@ -649,8 +641,6 @@ impl std::fmt::Debug for SnapcastRuntime {
             .field("state", &self.gate.state)
             .field("generation", &self.gate.generation())
             .field("worker_started", &self.sender.is_some())
-            .field("event_tx", &self.event_tx)
-            .field("event_rx", &self.event_rx)
             .field("has_snap_state", &self.snap_state.is_some())
             .field("pending", &self.pending.len())
             .field("this_machine_id", &self.this_machine_id)
