@@ -54,7 +54,7 @@ pub use self::app_stub::{
 };
 mod image_cache;
 mod inbox;
-pub use self::inbox::LinkId;
+pub use self::inbox::{DeadlineReport, EventOrigin, EventReport, LinkId};
 mod infra;
 pub mod input;
 pub(crate) mod music;

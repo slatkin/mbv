@@ -59,8 +59,9 @@ fn a_pass_past_every_timer_leaves_none_due() {
     app.toasts.push("saved".into(), ToastSeverity::Neutral, now);
     let later = now + Duration::from_secs(3600);
 
-    app.run_due_deadlines(later);
+    let report = app.run_due_deadlines(later);
 
+    assert!(report.toast_expired);
     assert!(app.next_deadline().is_none_or(|at| at > later));
 }
 

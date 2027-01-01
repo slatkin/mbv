@@ -6,7 +6,11 @@
 //! kind keep their order, and an event of another kind is never dropped.
 
 mod deadlines;
+mod phases;
 mod service_setup;
+
+pub use self::deadlines::DeadlineReport;
+pub use self::phases::{EventOrigin, EventReport};
 
 use crate::app::state::events::{LibEvent, SessionEvent};
 use crate::app::state::library_fetch_events::LibraryFetchEvent;
@@ -228,6 +232,26 @@ impl AppInbox {
         self.deferred.retain(|event| !is_owner_of(event, link));
     }
 
+    /// Removes every deferred Owner event that no read delivers: the events of
+    /// a link outside `live`, and each `StatusUpdated` (the active one is
+    /// reported through the return value, the rest are discarded). Returns
+    /// whether `active` had a `StatusUpdated` among the deferred events.
+    pub(in crate::app) fn sweep_owner_events(&mut self, active: LinkId, live: &[LinkId]) -> bool {
+        self.collect_ready();
+        let mut active_status = false;
+        self.deferred.retain(|event| match event {
+            AppEvent::Owner { link, event }
+                if matches!(event.as_ref(), RemoteEvent::StatusUpdated) =>
+            {
+                active_status |= *link == active;
+                false
+            }
+            AppEvent::Owner { link, .. } => live.contains(link),
+            _ => true,
+        });
+        active_status
+    }
+
     /// The first Player event of `link` in `deferred`, in order, after ready
     /// events move there. An event [`discards`] accepts is removed when it is
     /// met; any other event keeps its place.
@@ -441,16 +465,11 @@ impl AppInbox {
     }
 }
 
-/// Whether a read discards `event` when it meets it: a `StatusUpdated` (no
-/// reader uses it yet), or an Owner event of a link that is not in `live`.
+/// Whether a read discards `event` when it meets it: an Owner event of a link
+/// that is not in `live`. A `StatusUpdated` stays deferred, so the owner phase
+/// reports the active link's status and drops the rest.
 pub(in crate::app) fn discards(event: &AppEvent, live: &[LinkId]) -> bool {
-    match event {
-        AppEvent::Owner { event, .. } if matches!(event.as_ref(), RemoteEvent::StatusUpdated) => {
-            true
-        }
-        AppEvent::Owner { link, .. } => !live.contains(link),
-        _ => false,
-    }
+    matches!(event, AppEvent::Owner { link, .. } if !live.contains(link))
 }
 
 /// The Player event of `event` when it is an event of `link`; otherwise

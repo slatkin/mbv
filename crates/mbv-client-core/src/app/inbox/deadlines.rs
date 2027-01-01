@@ -20,6 +20,8 @@ pub struct DeadlineReport {
     pub navigation_idle_opened: bool,
     /// An interrupted art retry came due since the previous pass.
     pub art_retry_due: bool,
+    /// The pass removed at least one toast whose duration had run out.
+    pub toast_expired: bool,
 }
 
 impl App {
@@ -57,6 +59,9 @@ impl App {
             crate::app::config::save_config_with_ui(&cfg, &self.ui_config_snapshot());
             self.settings_save_at = None;
         }
+        // `expire` drops the entries whose end is not after `now`, so a toast
+        // is removed exactly when the earliest end has passed.
+        let toast_expired = self.toasts.next_expiry().is_some_and(|at| at <= now);
         self.toasts.expire(now);
         self.flush_due_opds_kosync_uploads(now);
         let navigation_idle_opened = self.open_navigation_idle_gate(now);
@@ -68,6 +73,7 @@ impl App {
         DeadlineReport {
             navigation_idle_opened,
             art_retry_due,
+            toast_expired,
         }
     }
 
