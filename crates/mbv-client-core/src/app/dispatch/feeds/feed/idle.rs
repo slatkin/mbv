@@ -6,7 +6,6 @@
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
 use mbv_feed::fetch_and_parse_rss;
-use std::time::Instant;
 
 impl App {
     /// Spawn a background thread to fetch and parse the idle RSS feed.
@@ -60,25 +59,6 @@ impl App {
                 format!("Unable to open feed link: {error}"),
                 ToastSeverity::Neutral,
             );
-        }
-    }
-
-    /// Advance the idle feed rotation if enough time has elapsed.
-    ///
-    /// # Panics
-    ///
-    /// Panics while reading the configuration when its lock is poisoned.
-    pub(in crate::app) fn advance_idle_feed_rotation(&mut self) {
-        let Some(ref mut idle_feed) = self.idle_feed else {
-            return;
-        };
-        if idle_feed.items.is_empty() {
-            return;
-        }
-        let rotation_secs = self.config.lock().unwrap().idle_feed_rotation_secs;
-        if idle_feed.last_rotation.elapsed() >= std::time::Duration::from_secs(rotation_secs) {
-            idle_feed.current_index = (idle_feed.current_index + 1) % idle_feed.items.len();
-            idle_feed.last_rotation = Instant::now();
         }
     }
 }

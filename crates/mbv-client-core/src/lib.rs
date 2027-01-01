@@ -18,17 +18,16 @@ mod app;
 pub mod forms;
 
 pub use self::app::{
-    App, AppCommand, AppEventSender, AttachedTargetKind, AudioOutputAvailability,
-    CLIENT_IDLE_CADENCE, CardImageDrain, ClientCore, ClientLifecycle, ClientTickHost, ClientWaker,
-    Command, DeadlineReport, EventOrigin, EventReport, FooterPill, HomeContent, HomeEventDrain,
-    NavigationIntent, NowPlayingMediaKind, OverlayFocus, PanelIntent, PlayOrigin, PlaybackIntent,
-    PlaybackTargetChoice, PlayerEventDrain, QueueCardArtwork, QueueEndOffsets,
+    App, AppCommand, AppEventSender, AttachedTargetKind, AudioOutputAvailability, CardImageDrain,
+    ClientLifecycle, Command, DeadlineReport, EventOrigin, EventReport, FooterPill, HomeContent,
+    HomeEventDrain, NavigationIntent, NowPlayingMediaKind, OverlayFocus, PanelIntent, PlayOrigin,
+    PlaybackIntent, PlaybackTargetChoice, PlayerEventDrain, QueueCardArtwork, QueueEndOffsets,
     QueueFooterProjection, QueuePlaybackProjection, QueueSummaryProjection, QueueSurfaceProjection,
     RemoteControlTarget, RouterNow, RouterOutcome, RouterOverlayState, RouterPlaybackState,
     RouterSnapshot, ShellCommand, SnapClientView, SnapGroupView, SnapStreamView,
     SnapcastMoveTarget, SnapcastView, StartupWorkerDrain, StatusBarProjection,
-    StreamControlCommand, TickOutcome, TrackChip, TrackChips, TrackChoice, VisualIntent,
-    WindowFocusRequest, WindowVideoCoreRequest, WorkspaceRelayout,
+    StreamControlCommand, TrackChip, TrackChips, TrackChoice, VisualIntent, WindowFocusRequest,
+    WindowVideoCoreRequest,
 };
 
 /// The rest of the core's own names a Client uses: the events both Clients
@@ -36,7 +35,7 @@ pub use self::app::{
 pub use self::app::{
     BrowseEvent, IDLE_VOLUME_MAX, LibEvent, LocalPlaybackTarget, ModelContentEvent, MusicEvent,
     OpdsReaderBook, OpdsReadingPosition, PAGE_SIZE, QUIT_REQUESTED, SeriesEvent, SidebarId,
-    StaleInsert, drain_lib_event_through, install_signal_handlers, open_url, start_quit_watchdog,
+    StaleInsert, install_signal_handlers, open_url, start_quit_watchdog,
 };
 
 pub use self::app::config::{Config, load_config};

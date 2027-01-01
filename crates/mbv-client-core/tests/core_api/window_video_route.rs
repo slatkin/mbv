@@ -97,7 +97,7 @@ fn an_owner_that_takes_a_switch_moves_the_route_once() {
     app.set_window_video_route_offer(true);
 
     app.toggle_video_in_window();
-    app.run_periodic_maintenance();
+    app.run_due_deadlines(std::time::Instant::now());
 
     assert!(matches!(
         cmd_rx.try_recv(),
@@ -137,7 +137,7 @@ fn an_owner_without_the_route_capability_is_sent_nothing() {
     app.set_window_video_route_offer(true);
 
     app.toggle_video_in_window();
-    app.run_periodic_maintenance();
+    app.run_due_deadlines(std::time::Instant::now());
 
     assert!(app.video_in_window());
     assert!(!app.window_video_route_available());
@@ -166,7 +166,7 @@ fn a_window_without_the_route_is_sent_no_no_op_switch() {
     let (mut app, cmd_rx) = app_attached_to_owner(true, true);
 
     app.toggle_video_in_window();
-    app.run_periodic_maintenance();
+    app.run_due_deadlines(std::time::Instant::now());
 
     assert!(app.video_in_window());
     assert!(!app.window_video_route_available());

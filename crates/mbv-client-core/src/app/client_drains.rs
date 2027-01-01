@@ -1,7 +1,7 @@
 //! The Client-neutral drain bodies (design D7 of `extract-client-core`): every
 //! per-tick drain whose work is `App` state, not a Client's surfaces. They sit
-//! beside [`crate::app::client_core`], which sequences them: the core owns the
-//! order, this module owns the event semantics.
+//! and each Client's step sequences them: the Client owns the order, this
+//! module owns the event semantics.
 //!
 //! A Client's tick host decides *when* a phase runs and owns what follows it —
 //! its projections, its mount sync, its own lifecycle. A phase whose event
@@ -419,7 +419,7 @@ impl App {
     /// Drain every pending Snapcast worker event into the App
     /// (`add-snapcast-service` design D3); the application semantics sit in
     /// `dispatch::session::snapcast_events`. `true` when any event arrived.
-    pub fn drain_snapcast_events(&mut self) -> bool {
+    pub(in crate::app) fn drain_snapcast_events(&mut self) -> bool {
         let mut had_events = false;
         while let Some((tag, event)) = self.inbox.next_snapcast() {
             had_events = true;
@@ -445,17 +445,5 @@ impl App {
             self.spawn_idle_feed_fetch();
         }
         had_events
-    }
-
-    /// Periodic maintenance between ticks: the due deadlines at the wall clock
-    /// (see [`App::run_due_deadlines`]). The WebSocket keepalive is no longer
-    /// sent here; `mbv-ws` sends it.
-    ///
-    /// # Panics
-    ///
-    /// Panics while saving when the configuration lock is poisoned: a writer
-    /// panicked holding it, and the cached configuration cannot be trusted.
-    pub fn run_periodic_maintenance(&mut self) {
-        self.run_due_deadlines(Instant::now());
     }
 }

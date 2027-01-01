@@ -104,12 +104,6 @@ pub struct App {
     /// use, so a Client that opens no book touches no file.
     pub(in crate::app) opds_library: crate::app::state::opds_library::OpdsLibraryState,
     pub(in crate::app) player: PlayerProxy,
-    /// The shared wake handle (design D7 of `extract-client-core`): the
-    /// Owner-snapshot link relays clone it and call `wake` after each
-    /// forwarded event. `ClientCore` shares this handle, so a Client's
-    /// installed waker reaches every relay — including one the initial
-    /// attach already spawned.
-    pub(in crate::app) client_waker: crate::app::ClientWaker,
     /// The Owner program this Client starts (design D9 of
     /// `extract-client-core`). `None` starts
     /// [`crate::app::owner_link::owner_program`]: the `mbv-owner` program

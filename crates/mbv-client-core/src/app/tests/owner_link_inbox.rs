@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::app::dispatch::queue::PumpOutcome;
-use crate::app::inbox::{owner_player, owner_player_event};
+use crate::app::inbox::{AppEvent, owner_player, owner_player_event};
 use crate::app::state::link_events::LinkEventSender;
 use mbv_ctrl::CtrlCmd;
 use mbv_ui_msg::{QueueInsertAt, QueueRequest};
@@ -56,9 +56,9 @@ fn an_older_snapshot_deferred_before_an_edit_does_not_replace_the_answer() {
     assert_eq!(app.local_queue_len_for_test(), 2);
 }
 
-/// Contract: while a pump waits for its answer, an event of another kind and
-/// an unmatched event of the same link are deferred, in their arrival order
-/// (design D1, the mailbox read).
+/// Contract: while a pump waits for its answer, an event of another kind, an
+/// unmatched event of the same link, and a client-input wake are deferred, in
+/// their arrival order (design D1, the mailbox read).
 #[test]
 fn the_pump_defers_another_kind_and_an_unmatched_event_of_its_link_in_order() {
     let mut app = make_app_stub();
@@ -67,6 +67,7 @@ fn the_pump_defers_another_kind_and_an_unmatched_event_of_its_link_in_order() {
     events
         .send(PlayerEvent::TogglePinnedWindow)
         .expect("the link channel is live");
+    assert!(app.inbox.sender().wake_client_input());
     events
         .send(PlayerEvent::MpvQuit)
         .expect("the link channel is live");
@@ -77,15 +78,17 @@ fn the_pump_defers_another_kind_and_an_unmatched_event_of_its_link_in_order() {
     let outcome = app.pump_owner_until(link, Duration::from_secs(5), stop_at_answer);
 
     assert!(matches!(outcome, PumpOutcome::Matched(())));
-    assert_eq!(app.inbox.deferred_len(), 2);
+    assert_eq!(app.inbox.deferred_len(), 3);
     let first = app.inbox.pop_front().expect("the first deferred event");
     let second = app.inbox.pop_front().expect("the second deferred event");
+    let third = app.inbox.pop_front().expect("the third deferred event");
     assert!(matches!(
         owner_player(first, link),
         Ok(PlayerEvent::TogglePinnedWindow)
     ));
+    assert!(matches!(second, AppEvent::ClientInput));
     assert!(matches!(
-        owner_player(second, link),
+        owner_player(third, link),
         Ok(PlayerEvent::MpvQuit)
     ));
 }

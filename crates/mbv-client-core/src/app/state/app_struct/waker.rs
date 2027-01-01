@@ -1,8 +1,8 @@
-//! The `App`'s Client-waker and Owner-start handles (design D7 and D9 of
-//! `extract-client-core`): the shared wake handle the Client installs, and the
-//! Owner program the Client starts.
+//! The `App`'s mailbox sender and Owner-start handles (design D7 and D9 of
+//! `extract-client-core`): the sender a Client's input queue wakes the core
+//! through, and the Owner program the Client starts.
 //!
-//! The group is cohesive — one waker value and the place that decides who
+//! The group is cohesive — the sender handles and the place that decides who
 //! starts the Owner — so it sits in its own child module of `app_struct` and
 //! keeps that file within its line ceiling.
 
@@ -10,14 +10,6 @@ use super::App;
 use crate::app::AppEventSender;
 
 impl App {
-    /// The shared wake handle this `App` hands to the Client core
-    /// (design D7 of `extract-client-core`). The Client core shares it, so the
-    /// waker the Client installs is the one this `App` holds.
-    #[must_use]
-    pub fn client_waker(&self) -> crate::app::ClientWaker {
-        self.client_waker.clone()
-    }
-
     /// A clone of the mailbox sender a Client's input queue wakes the core
     /// thread through (design D3 of `event-driven-core-mailbox`). The wake
     /// lands on this `App`'s mailbox, the channel the core thread waits on.

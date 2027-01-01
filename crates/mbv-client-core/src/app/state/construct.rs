@@ -54,9 +54,6 @@ impl App {
         let test_state_dir_guard = crate::app::config::TestStateDirGuard::new_if_unset();
         let prefs = Self::load_prefs();
         let setup = crate::app::state::service_setup::ServiceSetup::new();
-        // `ClientCore` adopts this wake handle so a Client's installed waker
-        // reaches the App (design D7 of `extract-client-core`).
-        let client_waker = crate::app::ClientWaker::new();
         let mut app = App {
             snapclient_setup_signal: Box::new(|revision| {
                 mbv_remote_player::signal_local_snapclient_setup(revision)
@@ -130,7 +127,6 @@ impl App {
             opds_catalog: crate::app::state::opds_catalog::OpdsCatalogState::default(),
             opds_library: crate::app::state::opds_library::OpdsLibraryState::default(),
             player: init.player,
-            client_waker,
             owner_exe: None,
             player_link: init.player_link,
             transfer_probe_links: Vec::new(),

@@ -54,7 +54,7 @@ impl App {
     /// channel. The one loop both Clients run; the result reports whether a
     /// Series-family key completed, which only the TUI Client answers by
     /// re-pushing its TV workspace content (`Model::drain_card_image_completions`).
-    pub fn drain_card_image_completions(&mut self) -> CardImageDrain {
+    pub(in crate::app) fn drain_card_image_completions(&mut self) -> CardImageDrain {
         let mut drained = CardImageDrain::default();
         while let Some((cache_key, outcome)) = self.inbox.next_card_image() {
             drained.drained = true;
@@ -119,7 +119,6 @@ impl App {
         if self.image_decode != ImageDecode::SourceOnly {
             return;
         }
-        let mut completed = false;
         for req in requests {
             if self.images.is_loading(&req.cache_key)
                 || self.images.is_cached(&req.cache_key)
@@ -138,20 +137,14 @@ impl App {
                     .inbox
                     .card_image_sender()
                     .send((req.cache_key, outcome));
-                completed = true;
             }
-        }
-        if completed {
-            self.client_waker().wake();
         }
     }
 
-    /// Send one card-image completion and wake the Client (design D7): a
-    /// completion that waited out the idle cadence delayed both its own cache
-    /// entry and the slot it frees for the next fetch.
+    /// Send one card-image completion. The send wakes the core thread, which
+    /// waits on the App mailbox.
     fn send_card_image_completion(&self, cache_key: String, outcome: ImageFetchOutcome) {
         let _ = self.inbox.card_image_sender().send((cache_key, outcome));
-        self.client_waker().wake();
     }
 
     pub(super) fn spawn_image_fetch(&mut self, req: ImageFetchReq) {
@@ -195,7 +188,6 @@ impl App {
             None
         };
         let tx = self.inbox.card_image_sender();
-        let waker = self.client_waker();
         let decode = self.image_decode;
         std::thread::spawn(move || {
             // catch_unwind so a panic during fetch/decode still reports a result,
@@ -204,7 +196,6 @@ impl App {
             let cache_key = req.cache_key.clone();
             let cache_key_outer = cache_key.clone();
             let tx_outer = tx.clone();
-            let waker_outer = waker.clone();
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 // Decode off the UI thread; the main loop only builds the protocol.
                 let outcome =
@@ -215,11 +206,9 @@ impl App {
                         FetchedBytes::Interrupted => ImageFetchOutcome::Interrupted,
                     };
                 let _ = tx.send((cache_key, outcome));
-                waker.wake();
             }));
             if result.is_err() {
                 let _ = tx_outer.send((cache_key_outer, ImageFetchOutcome::Empty));
-                waker_outer.wake();
             }
         });
     }

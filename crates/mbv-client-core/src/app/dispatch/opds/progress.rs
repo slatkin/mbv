@@ -198,7 +198,7 @@ impl App {
     /// Push the pending position once its idle window has passed at `now`. The
     /// Client's tick calls this; a window that has not passed leaves the
     /// position waiting.
-    pub fn flush_due_opds_kosync_uploads(&mut self, now: Instant) {
+    pub(in crate::app) fn flush_due_opds_kosync_uploads(&mut self, now: Instant) {
         if let Some(body) = self.opds_library.uploads.take_due(now) {
             self.spawn_opds_kosync_upload(body);
         }

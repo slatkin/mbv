@@ -6,7 +6,6 @@ mod app_stub;
 /// too.
 pub use self::app_stub::handoff_app;
 
-mod client_core;
 mod client_drains;
 pub mod config;
 pub mod dispatch;
@@ -71,16 +70,12 @@ pub mod state;
 mod status_bar_projection;
 mod version_rows;
 
-pub use self::client_core::{
-    CLIENT_IDLE_CADENCE, ClientCore, ClientTickHost, ClientWaker, TickOutcome, WorkspaceRelayout,
-};
 pub use self::client_drains::{
     ClientLifecycle, HomeEventDrain, PlayerEventDrain, StartupWorkerDrain,
 };
 pub use self::dispatch::action::{
     AppCommand, Command, NavigationIntent, PanelIntent, PlaybackIntent, ShellCommand, VisualIntent,
 };
-pub use self::dispatch::library::stores::drain_lib_event_through;
 pub use self::dispatch::session::snapcast_intents::SnapcastMoveTarget;
 pub use self::infra::image_fetch::CardImageDrain;
 pub use self::infra::open_url::open_url;
