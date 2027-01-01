@@ -397,6 +397,7 @@ pub struct App {
     pub(in crate::app) system_notifications: bool,
     pub(in crate::app) notif_failed: bool,
     pub(in crate::app) channels: crate::app::state::runtime_channels::RuntimeChannels,
+    pub(in crate::app) inbox: crate::app::inbox::AppInbox,
     /// Whether the global Search sidebar overlay is open. The
     /// `SearchSidebarComponent` owns the sidebar state (query, cursor, scroll,
     /// results, debounce); this flag tells the legacy render/input path the

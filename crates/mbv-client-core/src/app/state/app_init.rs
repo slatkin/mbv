@@ -43,5 +43,6 @@ pub(in crate::app) struct AppInit {
     pub(in crate::app) card_image_tx: mpsc::Sender<(String, mbv_images::ImageFetchOutcome)>,
     pub(in crate::app) card_image_rx: mpsc::Receiver<(String, mbv_images::ImageFetchOutcome)>,
     pub(in crate::app) channels: super::runtime_channels::RuntimeChannels,
+    pub(in crate::app) inbox: crate::app::inbox::AppInbox,
     pub(in crate::app) idle_feed: Option<IdleFeed>,
 }

@@ -80,7 +80,7 @@ impl App {
         self.cast_discovery_loading = true;
         self.record_cast_discovery_start();
         let browse = cast_browse();
-        let tx = self.channels.cast_tx.clone();
+        let tx = self.inbox.cast_sender();
         std::thread::spawn(move || {
             let receivers = browse(CAST_DISCOVERY_TIMEOUT);
             let _ = tx.send(CastEvent::DiscoveryCompleted(receivers));
@@ -121,7 +121,7 @@ impl App {
 
     pub(in crate::app) fn drain_cast_events(&mut self) -> bool {
         let mut produced = false;
-        while let Ok(event) = self.channels.cast_rx.try_recv() {
+        while let Some(event) = self.inbox.next_cast() {
             produced = true;
             self.handle_cast_event(event);
         }

@@ -214,6 +214,7 @@ impl App {
         image_decode: mbv_images::ImageDecode,
         capabilities: crate::app::state::client_capabilities::ClientCapabilities,
     ) -> Self {
+        let inbox = crate::app::inbox::AppInbox::new();
         let (_, ws_rx) = mpsc::channel::<mbv_ws::WsEvent>();
         let (_, transport_rx) = mpsc::channel::<mbv_ctrl::TransportCommand>();
         let (card_image_tx, card_image_rx) =
@@ -280,6 +281,7 @@ impl App {
             card_image_tx,
             card_image_rx,
             channels,
+            inbox,
             idle_feed: None,
         });
         app.player_endpoint = Some(endpoint.clone());

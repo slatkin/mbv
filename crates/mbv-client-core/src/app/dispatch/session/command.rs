@@ -17,7 +17,7 @@ impl App {
             self.sessions_loading = false;
             return;
         };
-        let tx = self.channels.sessions_tx.clone();
+        let tx = self.inbox.sessions_sender();
         std::thread::spawn(move || match client.get_sessions() {
             Ok(sessions) => {
                 let _ = tx.send(SessionEvent::Loaded { sessions });

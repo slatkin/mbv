@@ -373,7 +373,7 @@ impl App {
     /// received so the caller can fold that into its own `had_events` for render scheduling.
     pub(in crate::app) fn drain_notif_actions(&mut self) -> bool {
         let mut produced = false;
-        while let Ok(action) = self.channels.notif_action_rx.try_recv() {
+        while let Some(action) = self.inbox.next_notif_action() {
             produced = true;
             match action.as_str() {
                 "clear:yes" => {
@@ -398,7 +398,7 @@ impl App {
     /// `had_events`.
     pub(in crate::app) fn drain_session_events(&mut self) -> bool {
         let mut produced = false;
-        while let Ok(ev) = self.channels.sessions_rx.try_recv() {
+        while let Some(ev) = self.inbox.next_session() {
             produced = true;
             self.handle_session_event(ev);
         }

@@ -53,6 +53,7 @@ pub use self::app_stub::{
     stub_app_with_unsaved_queue,
 };
 mod image_cache;
+mod inbox;
 mod infra;
 pub mod input;
 pub(crate) mod music;

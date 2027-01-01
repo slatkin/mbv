@@ -131,6 +131,7 @@ impl App {
             filesystem_runtime: init.filesystem_runtime,
             setup,
             channels,
+            inbox: init.inbox,
             audiobookshelf_libraries: Vec::new(),
             audiobookshelf_shelf_cache: std::collections::HashMap::new(),
             tv_upcoming_snapshots: std::collections::HashMap::new(),
