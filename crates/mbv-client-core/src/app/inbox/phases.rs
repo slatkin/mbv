@@ -115,10 +115,18 @@ impl App {
         }
         self.run_home_link_events(report);
         self.run_active_link_event(report);
-        let kept = self.owner_phase_links();
-        if self.inbox.sweep_owner_events(self.player_link, &kept) {
+        if self.sweep_owner_deferred() {
             report.record(EventOrigin::OwnerStatus);
         }
+    }
+
+    /// Discards the deferred Owner events that no read delivers: each
+    /// `StatusUpdated`, and the events of a link outside the kept set. Returns
+    /// whether the active link's status landed. The Owner phase records that
+    /// fact; the old loop ignores it, because it reads the status each tick.
+    pub fn sweep_owner_deferred(&mut self) -> bool {
+        let kept = self.owner_phase_links();
+        self.inbox.sweep_owner_events(self.player_link, &kept)
     }
 
     /// The links whose Owner events the owner phase keeps: the active link and

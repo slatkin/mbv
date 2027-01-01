@@ -244,7 +244,13 @@ impl ClientCore {
             host.reproject_audiobookshelf_content();
         }
         outcome.input_received |= host.drain_suspended_home_events();
-        if host.drain_player_events(&mut outcome.input_received) {
+        let restart = host.drain_player_events(&mut outcome.input_received);
+        // The Owner events no drain reads (the active link's `StatusUpdated`,
+        // and the events of a closed link) leave `deferred` here, on the restart
+        // path too. Otherwise each playback status would keep the loop awake.
+        // The old loop reads the status on each tick, so the fact is ignored.
+        host.app_mut().sweep_owner_deferred();
+        if restart {
             outcome.restart_requested = true;
         } else {
             // Pending queue transfer settlement: the same tick phase that
