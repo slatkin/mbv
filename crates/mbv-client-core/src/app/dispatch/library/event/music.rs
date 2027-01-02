@@ -8,10 +8,15 @@
 //! Every landing drops a result the replaced setup outlived, so no row of an
 //! old server survives the swap.
 
+use std::path::{Path, PathBuf};
+
 use crate::app::App;
 use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::music::music_level_key;
+use crate::app::state::events::{FilesystemMutationNotice, MusicEvent};
 use mbv_core::service_runtime::SetupGeneration;
 use mbv_music_model::MusicLibraryRef;
+use mbv_ui_model::filesystem::FilesystemEntryKind;
 
 impl App {
     /// Land one Subsonic folder listing (task 9.2 of `add-subsonic-service`):
@@ -257,5 +262,290 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Land one Filesystem rename mutation (change `filesystem-item-rename-delete`,
+    /// task 2.3, design D3/D6): the disk operation completed on a worker thread.
+    /// A result the folder list change outlived lands nothing. On success the
+    /// D6 cache invalidation and refresh runs for every readable library that
+    /// contains the old path, a `FilesystemMutationNotice` is recorded for the
+    /// GUI, and an info toast confirms the rename. On failure nothing moved on
+    /// disk, so a structured warning is logged and an error toast flashes.
+    pub(in crate::app) fn handle_filesystem_renamed(&mut self, ev: MusicEvent) {
+        let MusicEvent::FilesystemRenamed {
+            generation,
+            target,
+            result,
+        } = ev
+        else {
+            // Documented no-op: the dispatch arm only routes this variant here.
+            return;
+        };
+        if !self.filesystem_runtime.accepts(generation) {
+            return;
+        }
+        match result {
+            Ok(new_path) => {
+                let old_path = PathBuf::from(&target.path);
+                let libraries =
+                    self.apply_filesystem_mutation_d6(&old_path, Some((&new_path, target.kind)));
+                self.pending_filesystem_mutation_notices
+                    .push(FilesystemMutationNotice {
+                        libraries,
+                        deleted: Vec::new(),
+                        renamed: Some((old_path, new_path.clone())),
+                    });
+                let name = new_path.file_name().map_or_else(
+                    || new_path.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                );
+                self.flash(format!("Renamed to '{name}'"), ToastSeverity::Success);
+            }
+            Err(error) => {
+                tracing::warn!(
+                    name: "music.filesystem_renamed.failed",
+                    target: "music",
+                    path = %target.path,
+                    error = %error,
+                    "the rename failed, so no cache changes"
+                );
+                self.flash(format!("Rename failed: {error}"), ToastSeverity::Error);
+            }
+        }
+    }
+
+    /// Land one Filesystem Trash mutation (change `filesystem-item-rename-delete`,
+    /// task 2.3, design D3/D6). A result the folder list change outlived lands
+    /// nothing. A pre-move `Err` means nothing moved on disk: a structured
+    /// warning is logged and an error toast flashes. On `Ok(outcome)`, the D6
+    /// cache invalidation and refresh runs for every trashed path (even when
+    /// some failed), a `FilesystemMutationNotice` is recorded for the GUI, and
+    /// either an error toast reports the failures or an info toast confirms
+    /// the move. Existing Bound queue slots are untouched in all cases.
+    pub(in crate::app) fn handle_filesystem_deleted(&mut self, ev: MusicEvent) {
+        let MusicEvent::FilesystemDeleted {
+            generation,
+            targets,
+            result,
+        } = ev
+        else {
+            // Documented no-op: the dispatch arm only routes this variant here.
+            return;
+        };
+        if !self.filesystem_runtime.accepts(generation) {
+            return;
+        }
+        match result {
+            Ok(outcome) => {
+                if !outcome.trashed.is_empty() {
+                    let mut libraries: Vec<String> = Vec::new();
+                    for path in &outcome.trashed {
+                        libraries.extend(self.apply_filesystem_mutation_d6(path, None));
+                    }
+                    let mut seen = std::collections::HashSet::new();
+                    libraries.retain(|library| seen.insert(library.clone()));
+                    self.pending_filesystem_mutation_notices
+                        .push(FilesystemMutationNotice {
+                            libraries,
+                            deleted: outcome.trashed.clone(),
+                            renamed: None,
+                        });
+                }
+                if !outcome.failed.is_empty() {
+                    for (path, error) in &outcome.failed {
+                        tracing::warn!(
+                            name: "music.filesystem_deleted.path_failed",
+                            target: "music",
+                            path = %path.display(),
+                            error = %error,
+                            "one Trash move failed"
+                        );
+                    }
+                    let count = outcome.failed.len();
+                    self.flash(
+                        format!(
+                            "Could not move {count} item{} to Trash",
+                            if count == 1 { "" } else { "s" }
+                        ),
+                        ToastSeverity::Error,
+                    );
+                } else if !outcome.trashed.is_empty() {
+                    let count = outcome.trashed.len();
+                    self.flash(
+                        format!(
+                            "Moved {count} item{} to Trash",
+                            if count == 1 { "" } else { "s" }
+                        ),
+                        ToastSeverity::Success,
+                    );
+                }
+            }
+            Err(error) => {
+                tracing::warn!(
+                    name: "music.filesystem_deleted.failed",
+                    target: "music",
+                    targets = targets.len(),
+                    error = %error,
+                    "the Trash batch failed before anything moved"
+                );
+                self.flash(
+                    format!("Move to Trash failed: {error}"),
+                    ToastSeverity::Error,
+                );
+            }
+        }
+    }
+
+    /// Run the D6 cache invalidation and refresh for one changed path (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D6), for every
+    /// readable library that contains it, not only the one whose list showed
+    /// it. `rename` carries the new path and the target kind when the mutation
+    /// was a rename. Answers the ids of the readable libraries that contain
+    /// the changed path, for the mutation notice.
+    fn apply_filesystem_mutation_d6(
+        &mut self,
+        changed_path: &Path,
+        rename: Option<(&Path, FilesystemEntryKind)>,
+    ) -> Vec<String> {
+        let mut libraries = Vec::new();
+        for index in 0..self.filesystem_music_folder_count() {
+            let Some(library) = self.filesystem_music_library_ref(index) else {
+                continue;
+            };
+            if !changed_path.starts_with(Path::new(&library.library_id)) {
+                continue;
+            }
+            libraries.push(library.library_id.clone());
+            self.apply_filesystem_d6_for_library(&library, changed_path, rename);
+        }
+        libraries
+    }
+
+    /// The D6 steps for one changed path in one readable library (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D6). The held rows
+    /// stay painted until each reread lands.
+    fn apply_filesystem_d6_for_library(
+        &mut self,
+        library: &MusicLibraryRef,
+        changed_path: &Path,
+        rename: Option<(&Path, FilesystemEntryKind)>,
+    ) {
+        // Collect the loaded folder listings under the changed path before
+        // forgetting them, so a rename can fetch their new paths.
+        let loaded_under_changed: Vec<String> =
+            self.filesystem_music.loaded_folder_dirs_under(changed_path);
+
+        // Step 1: Forget what is gone, at or under the changed path and the
+        // new path of a rename.
+        let covers = self.filesystem_music.forget_at_or_under(changed_path);
+        self.drop_filesystem_cover_images(&covers);
+        if let Some((new_path, _)) = rename {
+            let covers = self.filesystem_music.forget_at_or_under(new_path);
+            self.drop_filesystem_cover_images(&covers);
+        }
+
+        // Step 2: Reread each cached album that is an ancestor of a changed
+        // path. Every other track list stays as it is.
+        for album in self
+            .filesystem_music
+            .cached_album_ancestors_of(changed_path)
+        {
+            self.music_refetch_album_tracks(library, &album);
+        }
+        if let Some((new_path, _)) = rename {
+            for album in self.filesystem_music.cached_album_ancestors_of(new_path) {
+                self.music_refetch_album_tracks(library, &album);
+            }
+        }
+
+        // Step 3: Level fill for the affected level, or the renamed group's
+        // new path. Every other level stays Filled.
+        let affected_level = self.filesystem_affected_level(library, changed_path);
+        if let Some(level) = &affected_level {
+            self.refresh_one_filesystem_level(library, level);
+        }
+        if let Some((new_path, kind)) = rename {
+            let new_level = match kind {
+                // A renamed folder is a group folder in the group shape, so
+                // its new path is the level even before the groups refetch
+                // lands it in the cache.
+                FilesystemEntryKind::Directory => Some(new_path.to_string_lossy().into_owned()),
+                FilesystemEntryKind::File => self.filesystem_affected_level(library, new_path),
+            };
+            if let Some(level) = new_level
+                && affected_level.as_deref() != Some(level.as_str())
+            {
+                self.refresh_one_filesystem_level(library, &level);
+            }
+        }
+
+        // Step 4: Groups refetch in the group shape, which keeps the held
+        // groups until the new ones land.
+        if !self.filesystem_album_only_for(&library.library_id) {
+            self.music_refetch_groups(library);
+        }
+
+        // Step 5: Folder listings. Refetch the loaded listing of the changed
+        // path's parent folder and every loaded listing at or under the
+        // affected level.
+        if let Some(parent) = changed_path.parent() {
+            let parent_str = parent.to_string_lossy().into_owned();
+            if self.filesystem_music.folder_listing(&parent_str).is_some() {
+                self.refetch_filesystem_folder_entries(library, &parent_str);
+            }
+        }
+        if let Some(level) = &affected_level {
+            for dir in self
+                .filesystem_music
+                .loaded_folder_dirs_under(Path::new(level))
+            {
+                self.refetch_filesystem_folder_entries(library, &dir);
+            }
+        }
+        // For a renamed folder, also fetch the new path of each listing that
+        // was loaded under the old one, so open folders stay filled.
+        if let Some((new_path, _)) = rename {
+            for dir in &loaded_under_changed {
+                if let Ok(relative) = Path::new(dir).strip_prefix(changed_path) {
+                    let new_dir = new_path.join(relative);
+                    let new_dir_str = new_dir.to_string_lossy().into_owned();
+                    self.refetch_filesystem_folder_entries(library, &new_dir_str);
+                }
+            }
+            if let Some(parent) = new_path.parent() {
+                let parent_str = parent.to_string_lossy().into_owned();
+                if self.filesystem_music.folder_listing(&parent_str).is_some() {
+                    self.refetch_filesystem_folder_entries(library, &parent_str);
+                }
+            }
+        }
+    }
+
+    /// The affected level of `path` in `library` (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D6): the library root
+    /// in the album-only shape, else the cached group folder that equals or is
+    /// an ancestor of the path. A path directly under the root of a group-shape
+    /// library has no affected level unless it is a group folder itself.
+    fn filesystem_affected_level(&self, library: &MusicLibraryRef, path: &Path) -> Option<String> {
+        if self.filesystem_album_only_for(&library.library_id) {
+            return Some(library.library_id.clone());
+        }
+        self.filesystem_music
+            .groups(&library.library_id)?
+            .iter()
+            .find(|group| path.starts_with(Path::new(&group.id)))
+            .map(|group| group.id.clone())
+    }
+
+    /// Do what `refresh_filesystem_level_fills` does for one level (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D6): remove its
+    /// `album_artist_levels` entry, take the covers under it and evict their
+    /// images, and queue its fill again.
+    fn refresh_one_filesystem_level(&mut self, library: &MusicLibraryRef, level: &str) {
+        self.album_artist_levels
+            .remove(&music_level_key(library, level));
+        let covers = self.filesystem_music.take_covers_under(Path::new(level));
+        self.drop_filesystem_cover_images(&covers);
+        self.enqueue_level_artist_warmup(library, level);
     }
 }

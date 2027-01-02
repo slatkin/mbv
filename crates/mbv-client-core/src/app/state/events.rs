@@ -393,6 +393,22 @@ pub enum MusicEvent {
     },
 }
 
+/// A completed Filesystem rename or Trash mutation, recorded for the GUI (change
+/// `filesystem-item-rename-delete`, task 2.3, design D6): the readable libraries
+/// that contain a changed path, the paths a Trash move removed, and the
+/// `(old, new)` path pair a rename moved. The GUI reconciles its own picks,
+/// open collections, and cached group album rows against it; the core's own
+/// cache invalidation and refresh has already run when this is recorded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilesystemMutationNotice {
+    /// The readable Filesystem library folders that contain a changed path.
+    pub libraries: Vec<String>,
+    /// The paths a Trash move removed from disk.
+    pub deleted: Vec<std::path::PathBuf>,
+    /// The `(old, new)` path pair a rename moved, when the mutation was one.
+    pub renamed: Option<(std::path::PathBuf, std::path::PathBuf)>,
+}
+
 /// The one queue edit a built Filesystem block is for (change
 /// `add-filesystem-service`, task 8.6, design D11): the play that replaces the
 /// queue, or the append that adds the block ahead of `before`.

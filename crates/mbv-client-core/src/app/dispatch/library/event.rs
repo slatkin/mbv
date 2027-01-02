@@ -197,12 +197,9 @@ impl App {
                 refresh,
                 result,
             } => self.handle_filesystem_folder_entries_fetched(generation, &dir, refresh, result),
-            // The Filesystem rename and Trash mutation landings (change
-            // `filesystem-item-rename-delete`, task 2.3) are dispatch 4b of the
-            // same task: the D6 cache invalidation and refresh they run land
-            // there. They are documented no-ops here so the match stays
-            // exhaustive in the meantime.
-            MusicEvent::FilesystemRenamed { .. } | MusicEvent::FilesystemDeleted { .. } => {}
+            // Filesystem rename/Trash landings (task 2.3, design D3/D6).
+            ev @ MusicEvent::FilesystemRenamed { .. } => self.handle_filesystem_renamed(ev),
+            ev @ MusicEvent::FilesystemDeleted { .. } => self.handle_filesystem_deleted(ev),
         }
     }
 

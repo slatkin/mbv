@@ -206,7 +206,10 @@ impl App {
 
     /// Drop the in-memory image entries of `covers` at both Filesystem cover
     /// sizes (PR 1174 review), so the next paint reads the file again.
-    fn drop_filesystem_cover_images(&mut self, covers: &[mbv_filesystem::Cover]) {
+    pub(in crate::app) fn drop_filesystem_cover_images(
+        &mut self,
+        covers: &[mbv_filesystem::Cover],
+    ) {
         for cover in covers {
             let Some(path) = cover.path().to_str() else {
                 continue;

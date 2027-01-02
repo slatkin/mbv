@@ -215,6 +215,7 @@ impl App {
             pending_navigate_tab_switch: None,
             pending_series_landing: None,
             pending_series_handoff: None,
+            pending_filesystem_mutation_notices: Vec::new(),
             pending_track_selection: None,
             ui_volume: prefs["ui_volume"].as_u64().unwrap_or(100).min(200) as u8,
             pre_mute_volume: prefs["pre_mute_volume"]
