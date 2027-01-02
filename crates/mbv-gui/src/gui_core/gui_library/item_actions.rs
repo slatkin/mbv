@@ -18,7 +18,6 @@ use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 use mbv_ui_model::ui_util::is_playable;
 use mbv_ui_msg::QueueInsertAt;
 
-#[cfg(test)]
 pub(crate) use self::music::music_row_destination;
 use self::music::{enqueue_artist, play_artist};
 pub(in crate::gui_core::gui_library) use self::music::{
@@ -65,6 +64,21 @@ pub(in crate::gui_core::gui_library) enum GuiLibraryMenuTarget {
     Audiobookshelf(AudiobookshelfMenuTarget),
     /// A Feeds row.
     Feed(FeedEntry),
+    /// A Filesystem Folders-view row (change `filesystem-item-rename-delete`,
+    /// task 4.1, design D4 item 2): the folder `dir` inside the added library
+    /// root `library_root`, or the track `track_id` inside it when the row is
+    /// a track row. `dest` is the destination whose view painted the row.
+    FilesystemFolder {
+        dest: MusicDestination,
+        library_root: String,
+        dir: String,
+        track_id: Option<String>,
+    },
+    /// A Home Filesystem row (change `filesystem-item-rename-delete`, task
+    /// 4.3, design D4 item 5): the queued Filesystem track the row names,
+    /// whose menu offers Play, Enqueue, and — when the eligibility gate
+    /// answers a target — Rename and Delete.
+    FilesystemHome(mbv_queue::FilesystemQueueItem),
 }
 
 impl GuiCore {

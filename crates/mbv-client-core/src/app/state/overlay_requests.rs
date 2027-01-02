@@ -37,6 +37,15 @@ impl App {
         self.pending_overlay = Some(mbv_ui_model::overlay::OverlayRequest::Confirm(modal));
     }
 
+    pub fn open_rename_filesystem_dialog(
+        &mut self,
+        target: mbv_ui_model::filesystem::FilesystemItemTarget,
+    ) {
+        self.pending_overlay = Some(mbv_ui_model::overlay::OverlayRequest::RenameFilesystem(
+            target,
+        ));
+    }
+
     /// Raise a context menu the Client built (or the core built and the Client
     /// anchored) for the shell to mount on its next sync.
     pub fn raise_context_menu(&mut self, menu: mbv_ui_model::context_menu::ContextMenu) {

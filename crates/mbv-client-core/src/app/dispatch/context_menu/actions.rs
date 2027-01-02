@@ -501,6 +501,12 @@ impl App {
             Some(ContextAction::FindInLibrary(request)) => {
                 self.find_in_library(request);
             }
+            Some(ContextAction::FilesystemRename(target)) => {
+                self.request_rename_filesystem_item(target);
+            }
+            Some(ContextAction::FilesystemDelete(targets)) => {
+                self.request_delete_filesystem_items(targets);
+            }
             None
             | Some(
                 ContextAction::Play

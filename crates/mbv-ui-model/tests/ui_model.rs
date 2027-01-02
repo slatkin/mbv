@@ -4,6 +4,10 @@ mod feed_window {
     mod tests;
 }
 
+mod filesystem {
+    mod tests;
+}
+
 mod indicators {
     mod tests;
 }

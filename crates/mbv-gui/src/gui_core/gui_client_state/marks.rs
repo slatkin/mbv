@@ -132,6 +132,25 @@ impl ListMarks {
         });
     }
 
+    /// Drop every mark a row the mutation removed or moved left behind
+    /// (change `filesystem-item-rename-delete`, task 4.4, design D6 step 2):
+    /// `keep` answers whether a marked row key stays. A list whose marks all
+    /// go loses its entry, anchor included. Answers whether any mark dropped.
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&GuiRowKey) -> bool) -> bool {
+        use mbv_surfaces::list::MarkSelection;
+        let mut changed = false;
+        self.lists.retain(|_, range| {
+            let before = range.marks().len();
+            range.mark_selection_mut().retain(|key| keep(key));
+            if range.marks().len() != before {
+                changed = true;
+                range.after_mark_mutation();
+            }
+            !range.is_empty() || range.anchor().is_some()
+        });
+        changed
+    }
+
     /// Drop `list`'s entry when it holds no mark and no anchor, so a list whose
     /// marks an act emptied holds no memory of them. An anchor-only entry stays:
     /// it is the row the next Shift press extends from.

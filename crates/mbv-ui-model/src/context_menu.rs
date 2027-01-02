@@ -6,6 +6,7 @@ pub enum BulkRemoveTarget {
     ContinueWatching(Box<EmbyItem>),
     Queue(QueueSlotId),
 }
+use crate::filesystem::FilesystemItemTarget;
 use crate::geom::Rect;
 
 use crate::media_list::SelectionOrigin;
@@ -246,6 +247,14 @@ pub enum ContextAction {
     /// Hide the queue visual slot (the visual slot's chrome menu). The `h`
     /// action toggles the same persisted state.
     HideVisualSlot,
+    /// Rename one Filesystem library item (change
+    /// `filesystem-item-rename-delete`, task 2.1): the target names the item
+    /// by its library folder, its absolute path on disk, and its kind.
+    FilesystemRename(FilesystemItemTarget),
+    /// Delete one or more Filesystem library items (same change): every
+    /// target is named the same way, so one confirmation covers the whole
+    /// selection.
+    FilesystemDelete(Vec<FilesystemItemTarget>),
 }
 
 impl ContextAction {
@@ -293,7 +302,9 @@ impl ContextAction {
             | Self::ShuffleQueue
             | Self::ShowVisualizer
             | Self::ShowMediaArt
-            | Self::HideVisualSlot => false,
+            | Self::HideVisualSlot
+            | Self::FilesystemRename(_)
+            | Self::FilesystemDelete(_) => false,
         }
     }
 }
@@ -307,6 +318,29 @@ pub struct ContextMenuEntry {
     /// canvas's key hints). `None` for a menu whose entries select through
     /// cursor navigation only — the TUI Client's menus.
     pub key_hint: Option<&'static str>,
+}
+
+/// The Rename and Delete entries one Filesystem target offers, with the labels
+/// the surface paints (change `filesystem-item-rename-delete`): every menu
+/// that offers both builds the same pair, so one helper mints it.
+#[must_use]
+pub fn filesystem_rename_delete_entries(
+    target: &FilesystemItemTarget,
+    rename_label: &'static str,
+    delete_label: &'static str,
+) -> [ContextMenuEntry; 2] {
+    [
+        ContextMenuEntry {
+            label: rename_label,
+            action: Some(ContextAction::FilesystemRename(target.clone())),
+            key_hint: None,
+        },
+        ContextMenuEntry {
+            label: delete_label,
+            action: Some(ContextAction::FilesystemDelete(vec![target.clone()])),
+            key_hint: None,
+        },
+    ]
 }
 
 #[must_use]
@@ -341,6 +375,9 @@ pub fn is_bulk_action(action: Option<&ContextAction>) -> bool {
             | ContextAction::AudiobookshelfMarkPlayed(targets)
             | ContextAction::AudiobookshelfMarkUnplayed(targets),
         ) => targets.len() > 1,
+        // A Filesystem delete is bulk when it carries more than one target;
+        // a rename always names a single item and falls through to false.
+        Some(ContextAction::FilesystemDelete(targets)) => targets.len() > 1,
         _ => false,
     }
 }

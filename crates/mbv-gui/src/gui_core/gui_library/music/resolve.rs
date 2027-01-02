@@ -83,7 +83,7 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Press(key) => press(dest, &projection, key),
         GuiListAct::Activate(key) => activate(dest, &projection, key),
         GuiListAct::Toggle(key, open) => toggle(dest, &projection, key, *open),
-        GuiListAct::Menu(key) => menu(dest, &projection, key),
+        GuiListAct::Menu(key) => menu(core, dest, &projection, key),
         GuiListAct::RowAction(key, action) => match collection_row_of(key.as_str()) {
             Some(collection) => collection_action(dest, &projection, collection, *action),
             None => row_action(dest, &projection, key, *action),
@@ -340,13 +340,53 @@ fn toggle(
 /// The context menu's press: the core builds the row's entries, and the window
 /// keeps the position it paints the menu at. A letter heading, and an artist row
 /// whose collection holds no album, names no Music target and opens no menu.
+/// A Filesystem Grouped-view collection row opens the folder's own menu (change
+/// `filesystem-item-rename-delete`, task 4.2, design D4 item 3).
 fn menu(
+    core: &GuiCore,
     dest: MusicDestination,
     projection: &GuiMusicProjection,
     key: &GuiRowKey,
 ) -> Option<GuiLibraryCommand> {
+    if dest.service == mbv_music_model::MusicService::Filesystem
+        && let Some(collection_key) = collection_row_of(key.as_str())
+    {
+        return filesystem_collection_menu(core, dest, collection_key);
+    }
     music_row_target(&list_row(projection, key)?)
         .map(|target| GuiLibraryCommand::row_menu(GuiLibraryMenuRow::Music { dest, target }))
+}
+
+/// The menu command a Filesystem Grouped-view collection row opens (change
+/// `filesystem-item-rename-delete`, task 4.2, design D4 item 3): the member
+/// folder whose library root contains `collection_key` — an absolute path —
+/// names the row, so the eligibility gate decides whether Rename and Delete
+/// appear. An aggregated collection key equals its member's library root, so
+/// the gate refuses it and the menu offers playback alone; a non-aggregated
+/// group sub-folder lies strictly inside the root, so Rename and Delete
+/// appear.
+fn filesystem_collection_menu(
+    core: &GuiCore,
+    dest: MusicDestination,
+    collection_key: &str,
+) -> Option<GuiLibraryCommand> {
+    let app = core.app();
+    let member = super::super::aggregate::music_members(app, dest)
+        .into_iter()
+        .find(|member| {
+            member.library_ref(app).is_some_and(|library| {
+                std::path::Path::new(collection_key)
+                    .starts_with(std::path::Path::new(&library.library_id))
+            })
+        })?;
+    Some(GuiLibraryCommand::row_menu(
+        GuiLibraryMenuRow::FilesystemFolder {
+            dest,
+            member_idx: member.lib_idx,
+            dir: collection_key.to_owned(),
+            track_id: None,
+        },
+    ))
 }
 
 /// The Music target a row names (add-subsonic-service design D3): an album, a

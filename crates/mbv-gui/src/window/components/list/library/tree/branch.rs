@@ -42,7 +42,10 @@ use crate::window::truncate::{TextStyle, Truncate};
 use crate::window::components::list::geometry::TREE_GAP_PX;
 
 use super::geometry::{SWATCH_PX, TREE_BRANCH_ROW_HEIGHT, TREE_INSET_PX};
-use super::{TreeExtra, indent_px, well_edge, well_edge_mark, well_floor_pad};
+use super::{
+    TreeExtra, indent_px, row_icon, tree_row_icon_element, well_edge, well_edge_mark,
+    well_floor_pad,
+};
 
 /// The Branch swatch's corner radius, in logical pixels (design D2, D7): the
 /// mockup's 3 px rounded square.
@@ -118,11 +121,6 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
 
     // The Branch swatch (design D2, D7): the solid colour square that tells the
     // row apart from its siblings. It carries the `data-tree-swatch` hook with
-    // the swatch number and loads nothing.
-    let sibling = sibling(row);
-    let swatch = swatch_var(sibling);
-    let swatch_mark = (swatch_index(sibling) + 1).to_string();
-
     // The title's look (design D7): the open state is the tone and the weight
     // alone. A branch carries no play state.
     let title_tone = if open {
@@ -148,6 +146,7 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
         ef_var(EfToken::Fg)
     );
 
+    let lead = branch_lead(row, open);
     let press = handlers.press;
     let double = handlers.double;
     let context = handlers.context;
@@ -170,11 +169,7 @@ pub(super) fn branch(paint: &LevelRow<'_, TreeExtra>) -> Element {
                         oncontextmenu: move |event: MouseEvent| context.call(event),
                         onmounted: move |event: Event<MountedData>| reveal.set(Some(event)),
                         ..row_markers(row, state),
-                        span {
-                            class: "flex-none",
-                            style: "width: {SWATCH_PX}px; height: {SWATCH_PX}px; border-radius: {SWATCH_RADIUS_PX}px; background: {swatch};",
-                            "data-tree-swatch": "{swatch_mark}",
-                        }
+                        {lead}
                         Truncate {
                             text: row.cells.title.clone(),
                             class: "min-w-0 flex-1",
@@ -253,4 +248,22 @@ fn facts_text<'a>(segments: impl Iterator<Item = &'a GuiMetaSegmentFrame>) -> St
         line.push_str(&segment.text);
     }
     line
+}
+
+/// The branch row's leading mark: a Filesystem Folders icon when set, otherwise
+/// the solid-colour sibling swatch square.
+fn branch_lead(row: &ListRow<GuiRowKey, TreeExtra>, open: bool) -> Element {
+    if let Some(icon) = row_icon(row) {
+        return tree_row_icon_element(icon, open);
+    }
+    let sibling = sibling(row);
+    let swatch = swatch_var(sibling);
+    let swatch_mark = (swatch_index(sibling) + 1).to_string();
+    rsx! {
+        span {
+            class: "flex-none",
+            style: "width: {SWATCH_PX}px; height: {SWATCH_PX}px; border-radius: {SWATCH_RADIUS_PX}px; background: {swatch};",
+            "data-tree-swatch": "{swatch_mark}",
+        }
+    }
 }

@@ -101,12 +101,6 @@ pub(super) const HERO_PLAY: &str = "play";
 pub(super) const HERO_SHUFFLE: &str = "shuffle";
 pub(super) const HERO_ENQUEUE: &str = "enqueue";
 
-/// The labels the Hero's own action buttons already send (the album's Play
-/// entries, its Shuffle, and its enqueue entry): the More-actions entries
-/// whose labels match drop at mint time, so the menu names only what no
-/// button offers, and an album whose remainder is empty hides the control.
-const HERO_BUTTON_LABELS: [&str; 4] = ["Play", "Play All", "Shuffle", "Enqueue"];
-
 /// The Hero's actions, in paint order (design D5): the stable id the core
 /// resolves and the label the control paints.
 const HERO_ACTIONS: [(&str, &str); 3] = [
@@ -478,14 +472,7 @@ fn hero_menu(hero: &GuiMusicHero, menu: &[GuiLibraryMenuItem]) -> Vec<GuiHeroMen
     if !matches!(hero.subject, GuiMusicHeroSubject::Album(_)) {
         return Vec::new();
     }
-    menu.iter()
-        .filter(|entry| !HERO_BUTTON_LABELS.contains(&entry.label.as_str()))
-        .map(|entry| GuiHeroMenuEntryFrame {
-            label: entry.label.clone(),
-            key_hint: entry.key_hint.clone(),
-            index: entry.index,
-        })
-        .collect()
+    super::super::neutral_common::hero_menu_entries(menu)
 }
 
 /// The Hero's body band (design D5): the picked album's tracklist, or the

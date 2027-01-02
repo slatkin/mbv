@@ -169,6 +169,7 @@ impl CoreThread {
     ) -> bool {
         self.core.run_worker_phase(report);
         self.drain_client_fetches(report);
+        self.drain_filesystem_mutation_notices(report);
         self.restore_launch_location();
         self.mark_report(report);
         let deadlines = self.core.app_mut().run_due_deadlines(Instant::now());
@@ -194,6 +195,22 @@ impl CoreThread {
         // search field paints the store's list frame.
         while self.core.drain_gui_search_results() {
             report.record(EventOrigin::Search);
+        }
+    }
+
+    /// Drain the completed Filesystem rename/Trash mutation notices the core
+    /// recorded (change `filesystem-item-rename-delete`, task 4.4, design D6
+    /// step 2) and reconcile the GUI's own state against each one: the cached
+    /// group album rows, the picks a rename moves or a delete clears, and the
+    /// stale list marks. The reconciliation runs whatever view is active, so
+    /// a change that came from the Queue or Home still updates the Library.
+    /// A notice that moved something records the Library origin, so the
+    /// section collect repaints.
+    fn drain_filesystem_mutation_notices(&mut self, report: &mut EventReport) {
+        if self.core.drain_filesystem_mutation_notices() {
+            report.record(EventOrigin::Library);
+            self.ledger.mark(Section::Library);
+            self.ledger.mark(Section::Marks);
         }
     }
 
@@ -307,6 +324,20 @@ impl CoreThread {
                 CoreInput::List(intent) => self.accept_list(&intent, outcome),
                 CoreInput::Hero(intent) => self.accept_hero(&intent, outcome),
                 CoreInput::Summary(intent) => self.accept_summary(&intent, outcome),
+                CoreInput::CommitFilesystemRename { request_id, name } => {
+                    // The rename dialog's commit (design D5): the core
+                    // validates the name and runs the rename, closes the
+                    // dialog as a no-op, or keeps it open behind an error
+                    // toast; the overlay and toast sections mark.
+                    self.mark_gated_change(outcome);
+                    self.core.commit_gui_filesystem_rename(request_id, name);
+                }
+                CoreInput::CancelFilesystemRename { request_id } => {
+                    // The rename dialog's cancel (design D5): a matching
+                    // request id closes the dialog, a stale one drops.
+                    self.mark_gated_change(outcome);
+                    self.core.cancel_gui_filesystem_rename(request_id);
+                }
                 CoreInput::PointerAct(act) => {
                     // The pointer act (design D8, row 10.4): the component names the
                     // semantic target it painted and the gesture that landed on it,

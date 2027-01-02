@@ -248,4 +248,15 @@ impl App {
     pub fn pending_series_landing_is_none_for_test(&self) -> bool {
         self.pending_series_landing.is_none()
     }
+
+    /// Push one completed Filesystem mutation notice, as a landed rename or
+    /// Trash would record it (change `filesystem-item-rename-delete`, task
+    /// 4.4): a GUI test drives the reconciliation drain with no worker.
+    #[cfg(any(test, feature = "test"))]
+    pub fn push_filesystem_mutation_notice_for_test(
+        &mut self,
+        notice: crate::app::state::events::FilesystemMutationNotice,
+    ) {
+        self.pending_filesystem_mutation_notices.push(notice);
+    }
 }

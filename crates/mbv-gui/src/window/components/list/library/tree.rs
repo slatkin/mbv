@@ -110,6 +110,8 @@ pub(super) enum TreeExtra {
         /// Whether the nearest painted row at `depth - 1` is a `Branch` — a
         /// `Leaf`'s fact, and `false` on every other row.
         under_branch: bool,
+        /// Optional leading icon painted on a Filesystem Folders view row.
+        icon: Option<TreeRowIcon>,
     },
     /// The row is the rename draft's: the input paints the draft's text, and
     /// its commit and cancel return to the view.
@@ -155,6 +157,61 @@ impl WellInset {
         match self {
             Self::Top => geometry::TREE_INSET_PX,
             Self::Banded => geometry::TREE_BANDED_INSET_PX,
+        }
+    }
+}
+
+/// Optional leading icon painted on a Filesystem Folders view row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum TreeRowIcon {
+    /// A folder / directory.
+    Folder,
+    /// A music / audio item.
+    Music,
+    /// An unknown or other item.
+    Unknown,
+}
+
+/// The leading icon a row carries, if any.
+fn row_icon(row: &ListRow<GuiRowKey, TreeExtra>) -> Option<TreeRowIcon> {
+    match &row.extra {
+        TreeExtra::Item { icon, .. } => *icon,
+        TreeExtra::None | TreeExtra::Rename { .. } => None,
+    }
+}
+
+/// Paint the leading row icon for a Filesystem Folders view row.
+fn tree_row_icon_element(icon: TreeRowIcon, open: bool) -> Element {
+    use crate::window::icons::EighthNotes;
+    use crate::window::icons::library::{CircleHelp, Folder, FolderOpen};
+    use crate::window::theme::{EfToken, ef_var};
+
+    let color = ef_var(EfToken::Grey2);
+    let size = 14u16;
+    let (mark, glyph) = match icon {
+        TreeRowIcon::Folder if open => (
+            "folder",
+            rsx! { FolderOpen { size, color, class: "flex-none" } },
+        ),
+        TreeRowIcon::Folder => (
+            "folder",
+            rsx! { Folder { size, color, class: "flex-none" } },
+        ),
+        TreeRowIcon::Music => (
+            "music",
+            rsx! { EighthNotes { size, color, class: "flex-none" } },
+        ),
+        TreeRowIcon::Unknown => (
+            "unknown",
+            rsx! { CircleHelp { size, color, class: "flex-none" } },
+        ),
+    };
+    rsx! {
+        span {
+            class: "flex flex-none items-center justify-center",
+            "aria-hidden": "true",
+            "data-tree-row-icon": "{mark}",
+            {glyph}
         }
     }
 }
@@ -248,6 +305,7 @@ impl crate::window::components::list::private::RowPainter for TreeExtra {
             GuiRowRole::Root => Some(root::root(paint)),
             GuiRowRole::Branch => Some(branch::branch(paint)),
             GuiRowRole::Leaf if paint.row.depth >= 1 => Some(leaf::leaf(paint)),
+            GuiRowRole::Leaf if row_icon(paint.row).is_some() => Some(root::root(paint)),
             GuiRowRole::Leaf | GuiRowRole::Heading | GuiRowRole::Spacer | GuiRowRole::Field => None,
         }
     }

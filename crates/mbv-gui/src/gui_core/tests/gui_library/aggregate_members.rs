@@ -44,7 +44,7 @@ fn app_with_two_subsonic_folders(http: &MockHttp) -> App {
 }
 
 /// One album as a folder's listing lands it.
-fn folder_album(id: &str, name: &str) -> MusicAlbum {
+pub(super) fn folder_album(id: &str, name: &str) -> MusicAlbum {
     MusicAlbum {
         id: id.to_string(),
         name: name.to_string(),
@@ -191,19 +191,19 @@ fn the_menu_of_a_second_emby_members_album_holds_the_first_members_entries() {
 }
 
 /// The first readable Filesystem folder, which the aggregate lists first.
-const FILESYSTEM_FOLDER_A: &str = "/library/music-a";
+pub(super) const FILESYSTEM_FOLDER_A: &str = "/library/music-a";
 
 /// The second readable Filesystem folder, which holds the album the tests act
 /// on (provenance: change `close-music-model-seam`, task 6.2).
-const FILESYSTEM_FOLDER_B: &str = "/library/music-b";
+pub(super) const FILESYSTEM_FOLDER_B: &str = "/library/music-b";
 
 /// The second folder's album, named by its absolute folder path.
-const FILESYSTEM_ALBUM_B: &str = "/library/music-b/Second Album";
+pub(super) const FILESYSTEM_ALBUM_B: &str = "/library/music-b/Second Album";
 
 /// The track of the second folder's album that a play starts at. A play names
 /// the track by its absolute row id, which the folder read's own path joined to
 /// the folder root gives (the start match compares those two).
-const FILESYSTEM_TRACK_B: &str = "/library/music-b/Second Album/1-02 Two.flac";
+pub(super) const FILESYSTEM_TRACK_B: &str = "/library/music-b/Second Album/1-02 Two.flac";
 
 /// The second folder's album tracks, as its folder read answers them.
 fn second_folder_tracks() -> Vec<mbv_music_model::MusicTrack> {
@@ -236,7 +236,7 @@ fn app_with_two_filesystem_folders() -> App {
 
 /// Seed the second folder's album store as a landed listing leaves it, so the
 /// row's album resolves to that folder.
-fn seed_second_folder_album() {
+pub(super) fn seed_second_folder_album() {
     stub_gui_state(|gui| {
         gui.music_albums
             .entry(MusicDestination::filesystem(1))
@@ -249,7 +249,7 @@ fn seed_second_folder_album() {
 }
 
 /// Land the one library event the worker sent, as the Client's drain does.
-fn land_one_library_event(app: &mut App) {
+pub(super) fn land_one_library_event(app: &mut App) {
     let event = app
         .recv_lib_event_within_for_test(std::time::Duration::from_secs(2))
         .expect("the worker reports its result");

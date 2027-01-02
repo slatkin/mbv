@@ -44,17 +44,19 @@ impl PaintedChoices {
                 let ids = choices.iter().map(|choice| choice.id).collect();
                 self.popover_track_ids = Some(ids);
             }
-            // The confirm, the daemon-lost dialog, the Queue chooser, and the
-            // Speaker dropdown name no choice list of their own: the dialog's
-            // buttons resolve through their own regions, not through painted
-            // choice indexes, the chooser's entries carry their own queue
-            // identities, and the Speaker dropdown's device rows carry their
-            // stable sink names.
+            // The confirm, the daemon-lost dialog, the rename dialog, the
+            // Queue chooser, and the Speaker dropdown name no choice list of
+            // their own: the dialog's buttons resolve through their own
+            // regions, not through painted choice indexes, the rename
+            // dialog's commit and cancel name its request id, the chooser's
+            // entries carry their own queue identities, and the Speaker
+            // dropdown's device rows carry their stable sink names.
             Some(
                 GuiOverlayFrame::PlayerMenu { .. }
                 | GuiOverlayFrame::RowMenu { .. }
                 | GuiOverlayFrame::QueueChooser { .. }
                 | GuiOverlayFrame::SpeakerDropdown(_)
+                | GuiOverlayFrame::RenameFilesystem { .. }
                 | GuiOverlayFrame::Confirm { .. }
                 | GuiOverlayFrame::DaemonLost { .. },
             )

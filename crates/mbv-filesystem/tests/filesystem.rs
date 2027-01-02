@@ -10,6 +10,8 @@ mod filesystem {
     mod folder;
     mod machine;
     mod music;
+    #[cfg(not(target_os = "android"))]
+    mod mutate;
     mod play;
     mod scratch;
     mod track;

@@ -8,8 +8,8 @@
 //! header's target fact, cannot disagree inside one tick.
 
 use crate::gui_core::{
-    GuiOverlayProjection, QueueChooserEntryProjection, QueueChooserRenameProjection,
-    RowMenuEntryProjection, TrackPopoverChoice,
+    GuiConfirmButtonProjection, GuiOverlayProjection, QueueChooserEntryProjection,
+    QueueChooserRenameProjection, RowMenuEntryProjection, TrackPopoverChoice,
 };
 use mbv_ui_msg::TrackChipKind;
 
@@ -71,6 +71,18 @@ pub enum GuiOverlayFrame {
     /// device rows with their marks. The variant's presence is the dropdown's
     /// open fact.
     SpeakerDropdown(GuiSpeaker),
+    /// The window-modal Filesystem rename dialog (change
+    /// `filesystem-item-rename-delete`, task 3.1, design D5): the request id
+    /// its commit and cancel answers name, the heading, the name the field
+    /// opens with, and the read-only extension suffix a file keeps (`.flac`),
+    /// `None` for a folder. The target stays in the core's held state, so a
+    /// commit answers what the window painted.
+    RenameFilesystem {
+        request_id: u64,
+        heading: String,
+        initial_name: String,
+        extension: Option<String>,
+    },
     /// The shared confirmation modal the App raised: the message and the
     /// button row, each with the key hint inside its pill and the tone the
     /// canvas paints it in. The action stays in the core's held state, so a
@@ -170,23 +182,20 @@ impl From<&GuiOverlayProjection> for GuiOverlayFrame {
             GuiOverlayProjection::SpeakerDropdown(speaker) => {
                 Self::SpeakerDropdown(speaker.clone())
             }
+            GuiOverlayProjection::RenameFilesystem {
+                request_id,
+                heading,
+                initial_name,
+                extension,
+            } => Self::RenameFilesystem {
+                request_id: *request_id,
+                heading: heading.clone(),
+                initial_name: initial_name.clone(),
+                extension: extension.clone(),
+            },
             GuiOverlayProjection::Confirm { message, buttons } => Self::Confirm {
                 message: message.clone(),
-                buttons: buttons
-                    .iter()
-                    .map(|button| GuiConfirmButton {
-                        label: button.label.clone(),
-                        keys: button.keys.clone(),
-                        tone: match button.tone {
-                            crate::gui_core::GuiConfirmButtonTone::Affirmative => {
-                                GuiConfirmButtonTone::Affirmative
-                            }
-                            crate::gui_core::GuiConfirmButtonTone::Cancel => {
-                                GuiConfirmButtonTone::Cancel
-                            }
-                        },
-                    })
-                    .collect(),
+                buttons: gui_confirm_buttons(buttons),
             },
             GuiOverlayProjection::DaemonLost {
                 last_playing_title,
@@ -197,24 +206,29 @@ impl From<&GuiOverlayProjection> for GuiOverlayFrame {
                 last_playing_title: last_playing_title.clone(),
                 daemon_log_path: daemon_log_path.clone(),
                 restart_error: restart_error.clone(),
-                buttons: buttons
-                    .iter()
-                    .map(|button| GuiConfirmButton {
-                        label: button.label.clone(),
-                        keys: button.keys.clone(),
-                        tone: match button.tone {
-                            crate::gui_core::GuiConfirmButtonTone::Affirmative => {
-                                GuiConfirmButtonTone::Affirmative
-                            }
-                            crate::gui_core::GuiConfirmButtonTone::Cancel => {
-                                GuiConfirmButtonTone::Cancel
-                            }
-                        },
-                    })
-                    .collect(),
+                buttons: gui_confirm_buttons(buttons),
             },
         }
     }
+}
+
+/// The carried button row of a modal frame (the confirm and the daemon-lost
+/// dialog): the projection's buttons mapped to the frame's own button type,
+/// tone for tone.
+fn gui_confirm_buttons(buttons: &[GuiConfirmButtonProjection]) -> Vec<GuiConfirmButton> {
+    buttons
+        .iter()
+        .map(|button| GuiConfirmButton {
+            label: button.label.clone(),
+            keys: button.keys.clone(),
+            tone: match button.tone {
+                crate::gui_core::GuiConfirmButtonTone::Affirmative => {
+                    GuiConfirmButtonTone::Affirmative
+                }
+                crate::gui_core::GuiConfirmButtonTone::Cancel => GuiConfirmButtonTone::Cancel,
+            },
+        })
+        .collect()
 }
 
 /// One row-menu entry as the section carries it: the label, the key chord that

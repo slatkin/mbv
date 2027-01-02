@@ -79,7 +79,7 @@ pub(in crate::window::components::popup) fn card_style_shifted(
 /// reads. An inline property wins over the look's stylesheet value, so a
 /// measured anchor moves the card and a look's placement stands where the anchor
 /// measures nothing.
-pub(in crate::window::components::popup) fn card_style(placement: &PopupPlacement) -> String {
+pub(in crate::window::components) fn card_style(placement: &PopupPlacement) -> String {
     let mut style = String::new();
     let values = [
         ("--popup-top", placement.top.as_deref()),

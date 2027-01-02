@@ -25,9 +25,8 @@ use crate::bridge::frame::speaker::{
 use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver};
 use crate::window::channel::CoreLink;
 use crate::window::components::queue_footer::QueueFooter;
-use crate::window::input::f32_from_f64;
 use crate::window::sections::Sections;
-use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
+use crate::window::test_fixture::PaintedReads;
 
 /// The fixture stylesheet: the popup card's real placement mechanics from
 /// `assets/app.css` — `[data-popup]` consumes all four edges from the look's
@@ -102,6 +101,16 @@ struct Fixture {
     /// for a press no control claimed.
     receiver: TestInputReceiver,
     sections: Sections,
+}
+
+impl PaintedReads for Fixture {
+    fn doc(&self) -> &DioxusDocument {
+        &self.doc
+    }
+
+    fn doc_mut(&mut self) -> &mut DioxusDocument {
+        &mut self.doc
+    }
 }
 
 impl Fixture {
@@ -180,11 +189,6 @@ impl Fixture {
         fixture
     }
 
-    /// Poll the document until its renders land, as the fixture's one wait.
-    fn poll(&mut self) {
-        poll_until_idle(&mut self.doc);
-    }
-
     /// Write the section values inside the document's runtime, as the core
     /// thread's drain does, and paint the result.
     fn show(&mut self, control: GuiSpeakerControl, overlay: Option<GuiOverlayFrame>) {
@@ -196,63 +200,12 @@ impl Fixture {
         self.poll();
     }
 
-    /// Whether the selector names a painted node.
-    fn presents(&self, selector: &str) -> bool {
-        let dom = self.doc.inner();
-        matches!(dom.query_selector(selector), Ok(Some(_)))
-    }
-
     /// The number of nodes the selector names.
     fn count(&self, selector: &str) -> usize {
         let dom = self.doc.inner();
         dom.query_selector_all(selector)
             .expect("the selector is valid")
             .len()
-    }
-
-    /// The text of the first node the selector names.
-    fn text_of(&self, selector: &str) -> String {
-        let dom = self.doc.inner();
-        let id = dom
-            .query_selector(selector)
-            .expect("the selector is valid")
-            .unwrap_or_else(|| panic!("{selector} paints"));
-        dom.get_node(id)
-            .expect("the node is in the document")
-            .text_content()
-    }
-
-    /// Dispatch one press at the centre of the first node the selector names,
-    /// as the window's pointer delivers one: the test claims only that the
-    /// press landed inside that node.
-    fn press_on(&mut self, selector: &str) {
-        // A node the last render painted has no layout until a resolve runs, so
-        // the press measures the box the window paints, not a stale zero. The
-        // poll between the resolves lands the restyle before the layout pass.
-        self.doc.inner.borrow_mut().resolve(0.0);
-        self.poll();
-        self.doc.inner.borrow_mut().resolve(0.0);
-        let (x, y) = {
-            let dom = self.doc.inner();
-            let id = dom
-                .query_selector(selector)
-                .expect("the selector is valid")
-                .unwrap_or_else(|| panic!("{selector} paints"));
-            let rect = dom
-                .get_client_bounding_rect(id)
-                .expect("the node is laid out");
-            (
-                f32_from_f64(rect.x + rect.width / 2.0),
-                f32_from_f64(rect.y + rect.height / 2.0),
-            )
-        };
-        self.doc.handle_ui_event(pointer(
-            PointerKind::Down,
-            x,
-            y,
-            PointerKind::Down.buttons(),
-        ));
-        self.poll();
     }
 
     /// The outside presses the mock core received, in arrival order: the window
@@ -262,17 +215,6 @@ impl Fixture {
             .try_iter()
             .filter(|input| matches!(input, CoreInput::OutsidePress))
             .count()
-    }
-
-    /// The attribute of the first node the selector names.
-    fn attr_of(&self, selector: &str, attribute: &str) -> Option<String> {
-        let dom = self.doc.inner();
-        let id = dom
-            .query_selector(selector)
-            .expect("the selector is valid")?;
-        dom.get_node(id)?
-            .attr(blitz_dom::LocalName::from(attribute))
-            .map(str::to_owned)
     }
 
     /// The laid-out border box of the first node the selector names, as

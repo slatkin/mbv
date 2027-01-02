@@ -4,13 +4,16 @@
 //! arbitrary-depth tree rows, Hero cover/tracks on folder select, recursive
 //! folder Play/Enqueue/Shuffle, Refresh, and Find in Library.
 
-use std::path::{Path, PathBuf};
+mod listing;
+
+use std::path::Path;
 use std::sync::Arc;
 
 use mbv_music_model::{MusicAlbum, MusicLibraryRef, MusicTrack};
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame, GuiHeroMetaFrame, GuiSectionRowsFrame,
+    GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame, GuiHeroMenuEntryFrame, GuiHeroMetaFrame,
+    GuiSectionRowsFrame,
 };
 use crate::bridge::frame::library::{GuiArtShapeFrame, GuiLibrarySection};
 use crate::bridge::frame::list::{
@@ -22,12 +25,13 @@ use crate::bridge::frame::list::{
 };
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiListHeaderAct};
 use crate::gui_core::gui_library::aggregate::{filesystem_folder_label, music_members};
-use crate::gui_core::gui_library::find::FindStep;
 use crate::gui_core::gui_library::list_layout::{GuiLayoutList, offered_layout};
 use crate::gui_core::gui_library::neutral_common::hero_actions as actions_of;
 use crate::gui_core::{GuiCore, MusicDestination};
 
 use super::GuiLibraryCommand;
+
+pub(in crate::gui_core::gui_library) use self::listing::{is_refreshing, refresh, settle_find};
 
 /// The view-mode choice dropdown id on a Filesystem destination's list header.
 pub(crate) const VIEW_CHOICE_ID: &str = "view";
@@ -45,8 +49,10 @@ const HERO_ACTIONS: [(&str, &str); 3] = [
     (HERO_ENQUEUE, "Enqueue"),
 ];
 
-const FOLDER_PREFIX: &str = "fsfolder:";
-const TRACK_PREFIX: &str = "fstrack:";
+pub(crate) const FOLDER_PREFIX: &str = "fsfolder:";
+pub(crate) const TRACK_PREFIX: &str = "fstrack:";
+/// The list-id suffix of a Filesystem Folders view list.
+pub(crate) const FOLDERS_LIST_SUFFIX: &str = ":folders";
 
 /// View mode of a Filesystem Music destination (spec `filesystem-music-library`,
 /// *A Filesystem destination toggles between plain folder view and grouped
@@ -144,6 +150,29 @@ fn parse_row_key(key: &str) -> Option<ParsedRowKey<'_>> {
         });
     }
     None
+}
+
+/// The row-menu command a right press on a tree row opens (change
+/// `filesystem-item-rename-delete`, task 4.1, design D4 item 2): the row's
+/// own identity as a `FilesystemFolder` menu row, for a folder row and a
+/// track row alike.
+fn menu_command(dest: MusicDestination, key: &str) -> Option<GuiLibraryCommand> {
+    let (member_idx, dir, track_id) = match parse_row_key(key)? {
+        ParsedRowKey::Folder { member_idx, dir } => (member_idx, dir, None),
+        ParsedRowKey::Track {
+            member_idx,
+            dir,
+            track_id,
+        } => (member_idx, dir, Some(track_id)),
+    };
+    Some(GuiLibraryCommand::row_menu(
+        crate::gui_core::gui_library::GuiLibraryMenuRow::FilesystemFolder {
+            dest,
+            member_idx,
+            dir: dir.to_owned(),
+            track_id: track_id.map(str::to_owned),
+        },
+    ))
 }
 
 /// Build the plain-folder `GuiLibrarySection` for a Filesystem destination.
@@ -244,7 +273,7 @@ pub(in crate::gui_core::gui_library) fn section(
     };
 
     let list = GuiListFrame {
-        id: GuiListId::new(format!("{}:folders", dest.list_id())),
+        id: GuiListId::new(format!("{}{FOLDERS_LIST_SUFFIX}", dest.list_id())),
         shape: GuiListShape::Tree,
         selected: selected_key,
         header: Box::new(list_header(label)),
@@ -325,7 +354,7 @@ fn track_row(
     depth: usize,
     playing: Option<&str>,
 ) -> GuiListRowFrame {
-    let duration = format_duration(track.duration_secs);
+    let duration = listing::format_duration(track.duration_secs);
     GuiListRowFrame {
         key: track_row_key(member_idx, dir, &track.id),
         role: GuiRowRole::Leaf,
@@ -432,6 +461,8 @@ fn hero_frame(
         }]
     };
 
+    let menu = hero_menu(core, &pick);
+
     Some(GuiHeroFrame {
         title,
         title_link: false,
@@ -443,7 +474,7 @@ fn hero_frame(
         overview: None,
         cast: Vec::new(),
         actions: hero_actions(),
-        menu: Vec::new(),
+        menu,
         favourite: None,
         body: GuiHeroBodyFrame::Tracklist {
             list: GuiListFrame {
@@ -475,6 +506,16 @@ fn hero_frame(
 
 fn hero_actions() -> Vec<GuiHeroActionFrame> {
     actions_of(&HERO_ACTIONS)
+}
+
+/// The Hero's More-actions menu (change `filesystem-item-rename-delete`, task
+/// 4.1, design D4 item 2): the selected folder's own menu entries minus the
+/// ones the Hero's action buttons already send, so a sub-folder shows Rename
+/// and Delete while a library root shows none.
+fn hero_menu(core: &mut GuiCore, pick: &FilesystemFolderPick) -> Vec<GuiHeroMenuEntryFrame> {
+    super::neutral_common::hero_menu_entries(
+        &core.gui_filesystem_folder_menu(pick.library_idx, &pick.dir),
+    )
 }
 
 /// Resolve a list act while a Filesystem destination is in plain folder view.
@@ -557,10 +598,12 @@ pub(in crate::gui_core::gui_library) fn resolve(
         GuiListAct::Header(GuiListHeaderAct::Refresh) => Some(GuiLibraryCommand::Refresh {
             album_ids: Vec::new(),
         }),
+        // A right press on a tree folder or track row opens its context menu
+        // (change `filesystem-item-rename-delete`, task 4.1, design D4 item 2).
+        GuiListAct::Menu(key) => menu_command(dest, key.as_str()),
         GuiListAct::Header(GuiListHeaderAct::Sort(_))
         | GuiListAct::Toggle(..)
         | GuiListAct::OpenCollection(..)
-        | GuiListAct::Menu(..)
         | GuiListAct::RowsInView(..)
         | GuiListAct::OpenRowsInView(..)
         | GuiListAct::SetMarks(..)
@@ -635,9 +678,44 @@ pub(in crate::gui_core::gui_library) fn resolve_hero(
                 }
                 None
             }
+            // A right press on a Hero tracklist row opens its context menu
+            // (change `filesystem-item-rename-delete`, task 4.1, design D4
+            // item 2).
+            GuiListAct::Menu(key) => {
+                let ParsedRowKey::Track {
+                    member_idx,
+                    dir,
+                    track_id,
+                } = parse_row_key(key.as_str())?
+                else {
+                    return None;
+                };
+                Some(GuiLibraryCommand::row_menu(
+                    crate::gui_core::gui_library::GuiLibraryMenuRow::FilesystemFolder {
+                        dest,
+                        member_idx,
+                        dir: dir.to_owned(),
+                        track_id: Some(track_id.to_owned()),
+                    },
+                ))
+            }
             _ => None,
         },
-        GuiHeroAct::Title | GuiHeroAct::SetFavourite(_) | GuiHeroAct::MenuEntry(_) => None,
+        // The Hero's More-actions entry press (change
+        // `filesystem-item-rename-delete`, task 4.1, design D4 item 2): the
+        // index is the entry's own shared-builder index, which the core
+        // rebuilds for the picked folder's row. The Hero menu is the
+        // folder's own entries, never a track's, so the row names no track.
+        GuiHeroAct::MenuEntry(index) => Some(GuiLibraryCommand::HeroMenuEntry {
+            row: crate::gui_core::gui_library::GuiLibraryMenuRow::FilesystemFolder {
+                dest,
+                member_idx: pick.library_idx,
+                dir: pick.dir.clone(),
+                track_id: None,
+            },
+            index: *index,
+        }),
+        GuiHeroAct::Title | GuiHeroAct::SetFavourite(_) => None,
     }
 }
 
@@ -667,126 +745,4 @@ fn run_folder_action(
 
 fn member_library(core: &GuiCore, member_idx: usize) -> Option<MusicLibraryRef> {
     core.app.filesystem_music_library_ref(member_idx)
-}
-
-/// Settle "Find in Library" for a Filesystem track while `dest` is in plain
-/// folder view (change `add-filesystem-service`, task 8.11): load every
-/// ancestor directory from the library root down to the track's parent folder,
-/// select the folder and track, and reveal the track row in the tree.
-pub(in crate::gui_core::gui_library) fn settle_find(
-    core: &mut GuiCore,
-    dest: MusicDestination,
-    member: MusicDestination,
-    track_id: Option<&str>,
-) -> FindStep {
-    let Some(library) = member.library_ref(&core.app) else {
-        return FindStep::Failed("Could not find a matching library for this item".into());
-    };
-    let Some(track_id) = track_id else {
-        return FindStep::Failed("Track is no longer in this library".into());
-    };
-    let root = Path::new(&library.library_id);
-    let track_path = Path::new(track_id);
-    let Some(parent_dir) = track_path.parent() else {
-        return FindStep::Failed("Track is no longer in this library".into());
-    };
-    let Ok(rel_parent) = parent_dir.strip_prefix(root) else {
-        return FindStep::Failed("Track is no longer in this library".into());
-    };
-
-    // Build the chain of directories from `root` down to `parent_dir`.
-    let mut chain = vec![library.library_id.clone()];
-    let mut current = PathBuf::from(root);
-    for component in rel_parent.components() {
-        current.push(component);
-        if let Some(text) = current.to_str() {
-            chain.push(text.to_owned());
-        }
-    }
-
-    for dir in &chain {
-        core.app.ensure_filesystem_folder_entries(&library, dir);
-        if core.app.filesystem_folder_failed(dir) {
-            return FindStep::Failed("Could not load this folder".into());
-        }
-        if core.app.filesystem_folder_listing(dir).is_none() {
-            return FindStep::Waiting;
-        }
-    }
-
-    let parent_str = parent_dir.to_str().unwrap_or(&library.library_id);
-    let has_track = core
-        .app
-        .filesystem_folder_listing(parent_str)
-        .is_some_and(|listing| listing.tracks.iter().any(|track| track.id == track_id));
-    if !has_track {
-        return FindStep::Failed("Track is no longer in this library".into());
-    }
-
-    core.gui.filesystem_folder_selected.insert(
-        dest,
-        FilesystemFolderPick {
-            library_idx: member.lib_idx,
-            dir: parent_str.to_owned(),
-            track_id: Some(track_id.to_owned()),
-        },
-    );
-    FindStep::Ready {
-        key: track_row_key(member.lib_idx, parent_str, track_id),
-        expand: false,
-    }
-}
-
-/// Refresh plain folder view for `dest`: reread each member's root folder and
-/// every already-loaded sub-folder under it, keeping held listings painted
-/// until the rereads land.
-pub(in crate::gui_core::gui_library) fn refresh(
-    app: &mut mbv_client_core::App,
-    dest: MusicDestination,
-) {
-    for member in music_members(app, dest) {
-        let Some(library) = member.library_ref(app) else {
-            continue;
-        };
-        let mut dirs = app.filesystem_loaded_folder_dirs_under(&library.library_id);
-        if !dirs.iter().any(|dir| dir == &library.library_id) {
-            dirs.push(library.library_id.clone());
-        }
-        for dir in dirs {
-            app.refetch_filesystem_folder_entries(&library, &dir);
-        }
-    }
-}
-
-/// Whether any folder read for `dest` is currently in flight in plain folder
-/// view.
-#[must_use]
-pub(in crate::gui_core::gui_library) fn is_refreshing(
-    app: &mbv_client_core::App,
-    dest: MusicDestination,
-) -> bool {
-    music_members(app, dest).into_iter().any(|member| {
-        let Some(library) = member.library_ref(app) else {
-            return false;
-        };
-        app.filesystem_folder_loading(&library.library_id)
-            || app
-                .filesystem_loaded_folder_dirs_under(&library.library_id)
-                .iter()
-                .any(|dir| app.filesystem_folder_loading(dir))
-    })
-}
-
-fn format_duration(secs: u64) -> String {
-    if secs == 0 {
-        return String::new();
-    }
-    let hours = secs / 3600;
-    let minutes = (secs % 3600) / 60;
-    let seconds = secs % 60;
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes}:{seconds:02}")
-    }
 }

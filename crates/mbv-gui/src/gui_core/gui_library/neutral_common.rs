@@ -5,7 +5,8 @@
 //! share.
 
 use crate::bridge::frame::hero::{
-    GuiHeroActionFrame, GuiHeroActionId, GuiHeroFactRowFrame, GuiHeroMetaFrame,
+    GuiHeroActionFrame, GuiHeroActionId, GuiHeroFactRowFrame, GuiHeroMenuEntryFrame,
+    GuiHeroMetaFrame,
 };
 use crate::bridge::frame::library::{GuiRowArtFrame, GuiRowMediaKindFrame, row_thumb_frame};
 use crate::bridge::frame::list::{
@@ -15,8 +16,30 @@ use crate::bridge::frame::list::{
 };
 use crate::gui_core::GuiHeroFacts;
 
+use super::GuiLibraryMenuItem;
 use super::artwork::{GuiRowArt, GuiRowMediaKind};
 use mbv_ui_model::feed::IncomingWindow;
+
+/// The labels the Hero's own action buttons already send: the More-actions
+/// entries whose labels match drop at mint time, so the menu names only what
+/// no button offers.
+const HERO_BUTTON_LABELS: [&str; 4] = ["Play", "Play All", "Shuffle", "Enqueue"];
+
+/// The Hero's More-actions entries: `menu` minus the entries the Hero's own
+/// action buttons already send, as the frame carries them.
+pub(in crate::gui_core::gui_library) fn hero_menu_entries(
+    menu: &[GuiLibraryMenuItem],
+) -> Vec<GuiHeroMenuEntryFrame> {
+    menu.iter()
+        .filter(|entry| !HERO_BUTTON_LABELS.contains(&entry.label.as_str()))
+        .map(|entry| GuiHeroMenuEntryFrame {
+            label: entry.label.clone(),
+            key_hint: entry.key_hint.clone(),
+            index: entry.index,
+            destructive: entry.destructive,
+        })
+        .collect()
+}
 
 /// The child count a tree parent row paints: `32 albums`, in the singular when
 /// the count is one.

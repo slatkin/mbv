@@ -410,6 +410,7 @@ impl GuiCore {
             | OverlayRequest::DismissSidebar(_)
             | OverlayRequest::ToggleSidebar(_)
             | OverlayRequest::Confirm(_)
+            | OverlayRequest::RenameFilesystem(_)
             | OverlayRequest::DaemonLost(_)
             | OverlayRequest::SavePlaylist(_)
             | OverlayRequest::ContextMenu(_)

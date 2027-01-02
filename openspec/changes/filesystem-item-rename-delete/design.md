@@ -143,11 +143,11 @@ Add `App` methods and events:
   - Spawns a worker thread running `(reads.trash)(&added_folders, &entries)` and sending `LibEvent::Music(MusicEvent::FilesystemDeleted { generation, targets, result })`.
 - `App::spawn_rename_filesystem_item(&mut self, target: FilesystemItemTarget, new_name: String)`:
   - Performs lightweight name validation (empty/separator/`.`/`..`) and no-op check (`new_name == target.editable_name()`) right away so invalid drafts give immediate feedback, then re-runs `App::filesystem_item_target` (an error toast on refusal), gathers `added_folders`, and spawns a worker thread running `(reads.rename)(&added_folders, &entry, &new_name)` and sending `LibEvent::Music(MusicEvent::FilesystemRenamed { generation, target, result })`.
-- **Reads that overlap a disk change.** A folder read that starts before the change and lands after it would paint the old rows, and the refetch of D6 starts nothing while that read is in flight. `FilesystemMusic` holds one change counter, `Arc<Mutex<u64>>`, and one helper that each Filesystem list read worker uses (groups, group albums, album tracks, folder entries, level fill):
-  1. Note the counter, then read the disk without holding the lock.
-  2. Lock the counter. If it is unchanged, send the result while the lock is held. If it changed, release the lock and read again.
+- **Reads that overlap a disk change.** A folder read that starts before the change and lands after it would paint the old rows, and the refetch of D6 starts nothing while that read is in flight. `FilesystemMusic` holds per-library change counters, `Arc<Mutex<HashMap<PathBuf, u64>>>`, and one bounded helper that each Filesystem list read worker uses (groups, group albums, album tracks, folder entries, level fill):
+  1. Note that library's counter, then read the disk without holding the lock.
+  2. Lock the counters. If that library's counter is unchanged (or the retry bound is reached), send the result while the lock is held. If it changed, release the lock and read again.
 
-  The rename and trash workers lock and increase the counter after the disk operation and before they send their own event. All these events pass through the App's one ordered channel, so a result from before the change always lands before the operation's event, and each later result is fresh. The early return of a refetch is then correct, because the read in flight answers fresh rows. Play and enqueue reads do not use the helper.
+  The rename and trash workers lock and increase the counters of every added folder containing a changed path only after a successful disk operation (when something actually moved) and before they send their own event. All these events pass through the App's one ordered channel, so a result from before the change always lands before the operation's event, and each later result is fresh, while reads of unrelated libraries are undisturbed. The early return of a refetch is then correct, because the read in flight answers fresh rows. Play and enqueue reads do not use the helper.
 - On landing (`MusicEvent::FilesystemDeleted` / `MusicEvent::FilesystemRenamed`):
   - Guard with `self.filesystem_runtime.accepts(generation)`.
   - For `FilesystemRenamed`: on `Err(err)`, log structured warning and flash an error toast; on `Ok(new_path)`, run D6 cache invalidation, refresh, and GUI reconciliation for the affected library root.
@@ -188,17 +188,16 @@ Add `App` methods and events:
    - When every row of a multi-selection is a Filesystem row, offer `Play`, `Shuffle`, `Enqueue`, and, if EVERY target resolves to `Some(FilesystemItemTarget)`, `Delete` (`ContextAction::FilesystemDelete(all_targets)`). Never offer `Rename` on a multi-selection.
    - Add an arm for these sets to `selection_menu_entries` and `run_selection_menu_entry`, before the `music_selection` arm. It accepts `FilesystemFolder` rows alone (Folders view) and mixed with `Music` rows (a group folder marked together with an album in Grouped view). Today such a set falls through to `home_selection_items`, which answers `None`, so no menu opens. Playback runs row by row, as `run_music_selection_entry` does.
 
-7. **Running the two actions** (one GUI step for every menu):
-   - `FilesystemRename` opens `GuiOverlay::RenameFilesystem`, and `FilesystemDelete` calls `app.request_delete_filesystem_items`. The core's shared executor cannot do this: it names no overlay, so there both actions are documented no-ops.
-   - Four places run menu entries, and each must call this step before its own match: `execute_gui_overlay_entry` (Queue), `run_single_menu_entry` (Library rows, Hero More-actions, and Home), `run_selection_menu_entry` (multi-selection), and `filesystem_folders::resolve_hero` if it does not go through `run_gui_library_hero_menu_entry`. Without it the action is lost with no message: `run_single_menu_entry` ends its Music rows with `(_, GuiLibraryMenuTarget::Music { .. }) => {}`, and `run_music_selection_entry` ends with `_ => {}`.
-   - `run_single_menu_entry` also needs Play, Shuffle, and Enqueue arms for `FilesystemFolder` (`play_filesystem_folder`, `enqueue_filesystem_folder`) and Play and Enqueue arms for `FilesystemHome` (`home_play_target`, `home_enqueue_target`).
+7. **Running the two actions** (core-owned `ContextAction` dispatch):
+   - `App::execute_context_action` handles both `FilesystemRename(target)` (calling `App::request_rename_filesystem_item`, which re-validates eligibility and raises `OverlayRequest::RenameFilesystem(target)`) and `FilesystemDelete(targets)` (calling `App::request_delete_filesystem_items`, which raises `OverlayRequest::Confirm`). Every menu surface (Queue, Library rows, Hero More-actions, Home, and multi-selection) routes both through the shared core executor with no GUI pre-step.
+   - `run_single_menu_entry` also handles Play, Shuffle, and Enqueue for `FilesystemFolder` (`play_filesystem_folder`, `enqueue_filesystem_folder`) and Play and Enqueue for `FilesystemHome` (`home_play_target`, `home_enqueue_target`), letting other actions fall through to `App::execute_context_action_with_stores`.
 
 ### D5: Window-modal Rename overlay (`GuiOverlay::RenameFilesystem`)
 
 Using a window-modal overlay (rather than inline `GuiRowRole::Field` rows) lets Rename work identically across Tree lists, Flat Hero tracklists, Hero More-actions, Queue rows, and Home rows, and automatically enforces single-modal exclusivity via `GuiClientState::overlay`.
 
-- **Core/GUI state** (`crates/mbv-gui/src/gui_core/gui_client_state/overlay.rs` & `projection.rs`):
-  - Add `GuiOverlay::RenameFilesystem { request_id: u64, target: FilesystemItemTarget }`.
+- **Core/GUI state** (`crates/mbv-ui-model/src/overlay.rs`, `crates/mbv-client-core/src/app/state/overlay_requests.rs`, `crates/mbv-gui/src/gui_core/gui_client_state/overlay.rs` & `projection.rs`):
+  - Add `OverlayRequest::RenameFilesystem(FilesystemItemTarget)` raised by `App::request_rename_filesystem_item` (mirroring `OverlayRequest::Confirm(ConfirmModal)`), drained by the GUI core thread's `apply_pending_overlay_request` into `GuiOverlay::RenameFilesystem { request_id: u64, target: FilesystemItemTarget }`.
   - Opening `RenameFilesystem` replaces any open row menu (and cannot open while a mandatory modal like `DaemonLost` is active; opening a mandatory modal or `Confirm` replaces it).
   - Add `GuiOverlayProjection::RenameFilesystem` and `GuiOverlayFrame::RenameFilesystem`:
     ```rust

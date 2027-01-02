@@ -42,7 +42,10 @@ use crate::window::theme::{EfToken, canvas_var, ef_var};
 use crate::window::components::list::geometry::TREE_GAP_PX;
 
 use super::geometry::{SWATCH_PX, TREE_INSET_PX, TREE_LEAF_ROW_HEIGHT};
-use super::{TreeExtra, indent_px, well_edge, well_edge_mark, well_floor_pad};
+use super::{
+    TreeExtra, indent_px, row_icon, tree_row_icon_element, well_edge, well_edge_mark,
+    well_floor_pad,
+};
 
 /// The indent a leaf under a branch adds to its left padding, in logical pixels
 /// (design D2, D7): the branch's swatch and the gap after it, so the leaf's title
@@ -156,6 +159,9 @@ pub(super) fn leaf(paint: &LevelRow<'_, TreeExtra>) -> Element {
                         ..row_markers(row, state),
                         if let Some(lead) = lead {
                             {lead}
+                        }
+                        if let Some(icon) = row_icon(row) {
+                            {tree_row_icon_element(icon, false)}
                         }
                         {index}
                         {title}

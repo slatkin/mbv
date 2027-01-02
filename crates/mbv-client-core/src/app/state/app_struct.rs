@@ -330,6 +330,11 @@ pub struct App {
     /// it the same way, so the hand-off fires at the actual landing
     /// completion, not at the original `NavigateTo` drain.
     pub(in crate::app) pending_series_handoff: Option<PendingSeriesHandoff>,
+    /// Completed Filesystem rename/Trash mutations the GUI has not reconciled
+    /// yet (change `filesystem-item-rename-delete`, task 2.3, design D6): each
+    /// landing records one, and the GUI drains the queue in its sync pass.
+    pub(in crate::app) pending_filesystem_mutation_notices:
+        Vec<crate::app::state::events::FilesystemMutationNotice>,
     /// Deep selection: the chosen track from a
     /// `NavigateLanding::Album`, armed when the recursive album activation
     /// spawns and bound to the activated album at the shell's

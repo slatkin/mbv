@@ -67,6 +67,10 @@ pub use self::app::music::fetch::{
 /// Service's own error under the one result the group album fetch reports.
 pub use self::app::music::MusicFetchError;
 pub use self::app::music::filesystem::this_machine as filesystem_this_machine;
+/// The rename-name validity check the disk seam, the core, and the GUI Client
+/// share (change `filesystem-item-rename-delete`): one rule, so a refused name
+/// behaves the same on every surface.
+pub use mbv_filesystem::rename_name_invalid;
 
 pub use self::app::dispatch::library::group::{GroupMember, GroupVerb};
 /// The Music target a Client's play or enqueue addresses (add-subsonic-service

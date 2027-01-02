@@ -698,6 +698,16 @@ impl App {
         self.pending_series_handoff.take()
     }
 
+    /// Take the completed Filesystem rename/Trash mutation notices the core
+    /// recorded, clearing the queue (change `filesystem-item-rename-delete`,
+    /// task 2.3, design D6). The GUI drains them in its sync pass to reconcile
+    /// its own picks, open collections, and cached group album rows.
+    pub fn take_filesystem_mutation_notices(
+        &mut self,
+    ) -> Vec<crate::app::state::events::FilesystemMutationNotice> {
+        std::mem::take(&mut self.pending_filesystem_mutation_notices)
+    }
+
     /// Take the message an announced daemon shutdown wants printed once, after
     /// the Client has restored its terminal.
     pub fn take_pending_exit_message(&mut self) -> Option<String> {

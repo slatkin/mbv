@@ -2,22 +2,18 @@
 //! the menu*). The open fact lives in a `LibraryState`, which needs a runtime, so
 //! each scenario runs in a mounted document, as the Search scope menu's tests do.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use dioxus_native::prelude::*;
-use dioxus_native::{DioxusDocument, DocumentConfig};
 
 use super::tabs_menu_step;
 use crate::bridge::keys::{DomKey, DomModifiers};
-use crate::core_thread::{CoreInputSender, test_input_channel};
+use crate::core_thread::CoreInputSender;
 use crate::window::channel::CoreLink;
 use crate::window::clock::{Clock, RecordingClock};
 use crate::window::library::state::LibraryState;
 use crate::window::sections::Sections;
-use crate::window::test_fixture::poll_until_idle;
-
-/// The facts one scenario recorded, in its run order.
-type Facts = Arc<Mutex<Vec<String>>>;
+use crate::window::test_fixture::{Facts, note, run_harness};
 
 /// One scenario the harness runs against the built state.
 type Scenario = fn(&LibraryState, &Facts);
@@ -42,19 +38,7 @@ fn harness(props: (CoreInputSender, Facts, Scenario)) -> Element {
 
 /// Run one scenario and return the facts it recorded.
 fn run(scenario: Scenario) -> Vec<String> {
-    let (sender, _receiver) = test_input_channel();
-    let facts: Facts = Arc::new(Mutex::new(Vec::new()));
-    let mut doc = DioxusDocument::new(
-        VirtualDom::new_with_props(harness, (sender, Arc::clone(&facts), scenario)),
-        DocumentConfig::default(),
-    );
-    doc.initial_build();
-    poll_until_idle(&mut doc);
-    facts.lock().expect("facts").clone()
-}
-
-fn note(facts: &Facts, fact: String) {
-    facts.lock().expect("facts").push(fact);
+    run_harness(harness, scenario)
 }
 
 /// A bare Escape key, as the window receives it.

@@ -144,6 +144,11 @@ pub struct GuiHeroMenuEntryFrame {
     /// The entry's own shared-builder index, forwarded verbatim on a press —
     /// never a position in the list the menu paints.
     pub index: usize,
+    /// Whether the entry paints in the canvas's destructive tone (change
+    /// `filesystem-item-rename-delete`, task 4.2): the flag derives from the
+    /// entry's action in the core's projection, so a Delete entry paints the
+    /// destructive tone under a divider.
+    pub destructive: bool,
 }
 
 impl From<&GuiMenuEntryFrame> for GuiHeroMenuEntryFrame {
@@ -152,6 +157,7 @@ impl From<&GuiMenuEntryFrame> for GuiHeroMenuEntryFrame {
             label: entry.label.clone(),
             key_hint: entry.key_hint.clone(),
             index: entry.index,
+            destructive: entry.destructive,
         }
     }
 }

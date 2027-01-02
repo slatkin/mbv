@@ -27,9 +27,14 @@ use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_client_state::GuiLibraryRowMenuTargets;
 use mbv_client_core::App;
 
+mod filesystem;
 mod search;
 mod selection;
 
+use self::filesystem::{
+    filesystem_folder_entries, filesystem_home_entries, is_destructive_entry,
+    run_filesystem_folder_playback,
+};
 use self::selection::{run_selection_menu_entry, selection_menu_entries};
 
 /// The row one Library menu names: the window sends it with `rowMenu` and
@@ -62,6 +67,16 @@ pub enum GuiLibraryMenuRow {
     /// hit is a row of no destination, and the Search store holds the identity
     /// its menu is built from.
     Search(String),
+    /// A Filesystem Folders-view row (change `filesystem-item-rename-delete`,
+    /// task 4.1, design D4 item 2): the folder `dir` under the member library
+    /// `member_idx` of `dest`, or the track `track_id` inside it when the row
+    /// is a track row.
+    FilesystemFolder {
+        dest: MusicDestination,
+        member_idx: usize,
+        dir: String,
+        track_id: Option<String>,
+    },
 }
 
 /// The Library item menu the frame's `rowMenu` section carries: the row the
@@ -84,6 +99,11 @@ pub struct GuiLibraryMenuItem {
     pub label: String,
     pub key_hint: Option<String>,
     pub index: usize,
+    /// Whether the entry paints in the canvas's destructive tone (change
+    /// `filesystem-item-rename-delete`, task 4.1): the flag derives from the
+    /// entry's action, so a Delete entry paints the destructive tone under a
+    /// divider, matching the Queue row menu's removals.
+    pub destructive: bool,
 }
 
 impl GuiCore {
@@ -99,6 +119,7 @@ impl GuiCore {
                 label: entry.label.to_string(),
                 key_hint: entry.key_hint.map(str::to_string),
                 index,
+                destructive: is_destructive_entry(&entry),
             })
             .collect()
     }
@@ -120,7 +141,32 @@ impl GuiCore {
         {
             return Vec::new();
         }
-        Self::gui_library_menu_items(music_entries(target))
+        Self::gui_library_menu_items(music_entries(&self.app, &self.gui, dest, target))
+    }
+
+    /// The Filesystem Folders-view folder's menu entries for the frame
+    /// (change `filesystem-item-rename-delete`, task 4.1, design D4 item 2):
+    /// the shared builder's entries for the folder `dir` under the member
+    /// library `member_idx`, indexed by the builder's order — the order the
+    /// Hero's More-actions menu and the execution rebuild share. Empty when
+    /// the member folder is gone or another panel holds focus.
+    pub fn gui_filesystem_folder_menu(
+        &mut self,
+        member_idx: usize,
+        dir: &str,
+    ) -> Vec<GuiLibraryMenuItem> {
+        if !matches!(self.app.effective_panel_focus(), PanelFocus::Library) {
+            return Vec::new();
+        }
+        let Some(library) = self.app.filesystem_music_library_ref(member_idx) else {
+            return Vec::new();
+        };
+        Self::gui_library_menu_items(filesystem_folder_entries(
+            &self.app,
+            &library.library_id,
+            dir,
+            None,
+        ))
     }
 
     /// The right-click item menu for the frame's `rowMenu` section: the
@@ -224,7 +270,7 @@ impl GuiCore {
             let app = &mut self.app;
             let gui = &self.gui;
             menu_target(app, gui, row)
-                .and_then(|target| single_menu_entries(app, &target))
+                .and_then(|target| single_menu_entries(app, gui, &target))
                 .and_then(|entries| entries.iter().position(is_shuffle_entry))
         };
         if let Some(index) = index {
@@ -310,10 +356,29 @@ fn run_single_menu_entry(
         (Some(ContextAction::Enqueue), GuiLibraryMenuTarget::Music { dest, target }) => {
             super::item_actions::enqueue_music_row(app, gui, *dest, target, None);
         }
-        // A Music row offers no other entry: it carries no played state, no
-        // favourite flag, and no folder of its own, so the shared executor's
-        // remaining actions change nothing for it.
-        (_, GuiLibraryMenuTarget::Music { .. }) => {}
+        // A Filesystem Folders-view row's playback entries run the folder
+        // play and enqueue paths (change `filesystem-item-rename-delete`,
+        // task 4.1, design D4 item 7): the row's own member library decides
+        // the fetch, never the tab the window shows last.
+        (
+            Some(
+                action @ (ContextAction::Play
+                | ContextAction::ShuffleMusicRow
+                | ContextAction::Enqueue),
+            ),
+            GuiLibraryMenuTarget::FilesystemFolder { .. },
+        ) => {
+            run_filesystem_folder_playback(app, &action, target);
+        }
+        // A Filesystem Home row plays and enqueues through the Home paths
+        // (change `filesystem-item-rename-delete`, task 4.3, design D4 item
+        // 5).
+        (Some(ContextAction::Play), GuiLibraryMenuTarget::FilesystemHome(track)) => {
+            app.home_play_target(QueueItem::Filesystem(Box::new(track.clone())), false);
+        }
+        (Some(ContextAction::Enqueue), GuiLibraryMenuTarget::FilesystemHome(track)) => {
+            app.home_enqueue_target(QueueItem::Filesystem(Box::new(track.clone())), false, None);
+        }
         // A music artist row's Play All, Shuffle, and Enqueue fetch the
         // artist's tracks through `get_artist_audio_tracks` (emby-favourites
         // design D8), so no path sends `ParentId=<artist id>`: the row menu's
@@ -409,8 +474,8 @@ fn library_menu_entries(
     let targets = menu_targets(app, gui, rows);
     match targets.as_slice() {
         [] => None,
-        [target] => single_menu_entries(app, target),
-        many => selection_menu_entries(app, rows, many),
+        [target] => single_menu_entries(app, gui, target),
+        many => selection_menu_entries(app, gui, rows, many),
     }
 }
 
@@ -431,6 +496,7 @@ fn menu_targets(
 /// the GUI carries the same standard action set the row menus do.
 fn single_menu_entries(
     app: &mut App,
+    gui: &GuiClientState,
     target: &GuiLibraryMenuTarget,
 ) -> Option<Vec<ContextMenuEntry>> {
     match target {
@@ -460,7 +526,29 @@ fn single_menu_entries(
         // A Music row is a neutral row, so the Emby builder cannot build its
         // menu: the seam's own actions are its whole entry set
         // (add-subsonic-service design D3, D12).
-        GuiLibraryMenuTarget::Music { target, .. } => Some(music_entries(target)),
+        GuiLibraryMenuTarget::Music { dest, target } => {
+            Some(music_entries(app, gui, *dest, target))
+        }
+        // A Filesystem Folders-view row builds its own entries (change
+        // `filesystem-item-rename-delete`, task 4.1, design D4 item 2): the
+        // playback entries plus Rename and Delete when the eligibility gate
+        // answers a target.
+        GuiLibraryMenuTarget::FilesystemFolder {
+            library_root,
+            dir,
+            track_id,
+            ..
+        } => Some(filesystem_folder_entries(
+            app,
+            library_root,
+            dir,
+            track_id.as_deref(),
+        )),
+        // A Filesystem Home row builds its own entries (change
+        // `filesystem-item-rename-delete`, task 4.3, design D4 item 5): Play
+        // and Enqueue, plus Rename and Delete when the eligibility gate
+        // answers a target.
+        GuiLibraryMenuTarget::FilesystemHome(track) => Some(filesystem_home_entries(app, track)),
     }
 }
 
@@ -473,13 +561,56 @@ fn single_menu_entries(
 /// applies, and a Grouped Music destination is excluded from favourites
 /// everywhere (emby-favourites design D11), so no favourites entry applies
 /// either: a Music destination is always the Grouped one.
-fn music_entries(target: &MusicRowTarget) -> Vec<ContextMenuEntry> {
+///
+/// A Filesystem Music row appends Rename and Delete after Enqueue when the
+/// eligibility gate answers a target (change `filesystem-item-rename-delete`,
+/// task 4.2, design D4 item 3): the owning member `music_row_destination`
+/// answers decides the library root. An artist row constructs no target.
+fn music_entries(
+    app: &App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    target: &MusicRowTarget,
+) -> Vec<ContextMenuEntry> {
     let mut entries = vec![music_entry(music_play_label(target), ContextAction::Play)];
     if !matches!(target, MusicRowTarget::Track { .. }) {
         entries.push(music_entry("Shuffle", ContextAction::ShuffleMusicRow));
     }
     entries.push(music_entry("Enqueue", ContextAction::Enqueue));
+    let fs_target = music_row_filesystem_target(app, gui, dest, target);
+    if let Some(fs_target) = fs_target {
+        entries.extend(
+            mbv_ui_model::context_menu::filesystem_rename_delete_entries(
+                &fs_target, "Rename", "Delete",
+            ),
+        );
+    }
     entries
+}
+
+/// The eligibility-gate target a Music row of a Filesystem destination
+/// resolves to, or `None` when the row is ineligible (a non-Filesystem
+/// destination, an artist row, or a target the gate refuses) (change
+/// `filesystem-item-rename-delete`): the owning member library decides the
+/// library root, and an album maps to its directory, a track to its file.
+pub(super) fn music_row_filesystem_target(
+    app: &App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    target: &MusicRowTarget,
+) -> Option<mbv_ui_model::filesystem::FilesystemItemTarget> {
+    use mbv_ui_model::filesystem::FilesystemEntryKind;
+    if dest.service != mbv_music_model::MusicService::Filesystem {
+        return None;
+    }
+    let library =
+        super::item_actions::music_row_destination(app, gui, dest, target).library_ref(app)?;
+    let (path, kind) = match target {
+        MusicRowTarget::Album(id) => (id, FilesystemEntryKind::Directory),
+        MusicRowTarget::Track { track_id, .. } => (track_id, FilesystemEntryKind::File),
+        MusicRowTarget::Artist(_) => return None,
+    };
+    app.filesystem_item_target(&library.library_id, path, kind)
 }
 
 /// The Play entry's label: an album row keeps the pre-seam album menu's Play
@@ -542,15 +673,37 @@ fn menu_target(
                     AudiobookshelfMenuTarget::for_item(&item),
                 )),
                 QueueItem::Feed(entry) => Some(GuiLibraryMenuTarget::Feed(entry)),
+                // A Filesystem Home row resolves to its own target (change
+                // `filesystem-item-rename-delete`, task 4.3, design D4 item
+                // 5): the queued track the row names, whose menu offers Play,
+                // Enqueue, and — when the eligibility gate answers a target —
+                // Rename and Delete.
+                QueueItem::Filesystem(track) => {
+                    Some(GuiLibraryMenuTarget::FilesystemHome((*track).clone()))
+                }
                 // A track's Home menu target arrives with the Subsonic Music
-                // library (task 9.1), so it names nothing until then. A
-                // Filesystem item reaches no Home row until the Home fetch
-                // dispatch answers one (`add-filesystem-service` task 8.2), so
-                // it names nothing either.
-                QueueItem::Twitch(_) | QueueItem::Subsonic(_) | QueueItem::Filesystem(_) => None,
+                // library (task 9.1), so it names nothing until then.
+                QueueItem::Twitch(_) | QueueItem::Subsonic(_) => None,
             }
         }
         GuiLibraryMenuRow::Search(key) => self::search::search_menu_target(app, gui, key),
+        // A Filesystem Folders-view row resolves through its member library's
+        // own root (change `filesystem-item-rename-delete`, task 4.1): a row
+        // whose member folder is gone names nothing.
+        GuiLibraryMenuRow::FilesystemFolder {
+            dest,
+            member_idx,
+            dir,
+            track_id,
+        } => {
+            let library = app.filesystem_music_library_ref(*member_idx)?;
+            Some(GuiLibraryMenuTarget::FilesystemFolder {
+                dest: *dest,
+                library_root: library.library_id,
+                dir: dir.clone(),
+                track_id: track_id.clone(),
+            })
+        }
     }
 }
 

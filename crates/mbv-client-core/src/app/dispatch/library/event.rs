@@ -197,6 +197,9 @@ impl App {
                 refresh,
                 result,
             } => self.handle_filesystem_folder_entries_fetched(generation, &dir, refresh, result),
+            // Filesystem rename/Trash landings (task 2.3, design D3/D6).
+            ev @ MusicEvent::FilesystemRenamed { .. } => self.handle_filesystem_renamed(ev),
+            ev @ MusicEvent::FilesystemDeleted { .. } => self.handle_filesystem_deleted(ev),
         }
     }
 
@@ -762,14 +765,9 @@ impl App {
 }
 
 /// Land one feed-group target's failed fetch (gui-collection-dropdown design
-/// D3): the fetch has returned, so retire the shared outstanding-fetch mark
-/// when it names this target. Retiring the mark and the log stay here, in the
-/// core. Recording the terminal failure beside the Client's claim is
-/// `FeedTargetFailed`, applied through `stores` at the position the direct
-/// claim write held — before the log: the shown pass then skips the target, so
-/// an automatic repaint never retries it; a user press clears the mark. A
-/// library the Client has not claimed keeps no mark, so the TUI's own rules
-/// alone govern its fetches.
+/// D3): retire the shared outstanding-fetch mark, emit `FeedTargetFailed`
+/// through `stores` before logging so automatic repaints skip it until a user
+/// press clears the mark, and log the failure.
 fn handle_feed_home_video_selection_failed(
     app: &mut App,
     event: FeedHomeVideoSelectionFailed,

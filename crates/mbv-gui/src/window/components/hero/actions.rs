@@ -17,7 +17,7 @@ use crate::bridge::intent::GuiHeroAct;
 use crate::window::components::control::glyph::ControlGlyph;
 use crate::window::components::control::pill::{Pill, PillTone};
 use crate::window::components::popup::PopupPlacement;
-use crate::window::components::popup::menu::entry::MenuEntry;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuTone};
 use crate::window::components::popup::menu::{Menu, MenuLook};
 use crate::window::icons::Ellipsis;
 use crate::window::list_states::ListStates;
@@ -109,13 +109,20 @@ fn more_actions(
 }
 
 /// The menu's entries in the MENU's entry shape: the label, the key hint, and
-/// the entry's own shared-builder index, which a press reports verbatim.
+/// the entry's own shared-builder index, which a press reports verbatim. A
+/// destructive entry paints the canvas's destructive tone under a divider
+/// (change `filesystem-item-rename-delete`, task 4.2).
 fn menu_entries(menu: &[GuiHeroMenuEntryFrame]) -> Vec<MenuEntry> {
     menu.iter()
         .map(|entry| MenuEntry {
             label: entry.label.clone(),
             shortcut: entry.key_hint.clone(),
             index: Some(entry.index),
+            tone: if entry.destructive {
+                MenuTone::Destructive
+            } else {
+                MenuTone::Normal
+            },
             ..MenuEntry::default()
         })
         .collect()

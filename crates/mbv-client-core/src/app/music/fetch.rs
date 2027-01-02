@@ -466,7 +466,10 @@ impl App {
     /// The Filesystem arm of [`App::music_fetch_group_albums`]: one read of the
     /// group folder, whose album rows land on the Client-only fetch channel
     /// under the destination that asked. The read runs off the core thread, so a
-    /// mount that is slow or absent never holds a frame.
+    /// mount that is slow or absent never holds a frame. It runs under the
+    /// change counter (design D3 of `filesystem-item-rename-delete`), so a read
+    /// that overlapped a rename or Trash reads again instead of sending stale
+    /// rows.
     fn filesystem_fetch_group_albums(&self, library: &MusicLibraryRef, group: &str) {
         let Some(lib_idx) = self.filesystem_music_folder_index_of(&library.library_id) else {
             tracing::info!(
@@ -484,9 +487,16 @@ impl App {
         let dir = PathBuf::from(group);
         let group_id = group.to_owned();
         std::thread::spawn(move || {
-            let result =
-                filesystem::music_albums(&reads, &root, &dir).map_err(MusicFetchError::Filesystem);
-            tx.send(group_albums_rows_event(lib_idx, library, group_id, result));
+            reads.read_fresh(
+                &root,
+                || {
+                    filesystem::music_albums(&reads, &root, &dir)
+                        .map_err(MusicFetchError::Filesystem)
+                },
+                |result| {
+                    tx.send(group_albums_rows_event(lib_idx, library, group_id, result));
+                },
+            );
         });
     }
 
@@ -509,7 +519,10 @@ impl App {
     /// before the spawn, so a second request while it runs starts nothing, and
     /// the landing clears it. The rows it reads stay behind until they land, so a
     /// refresh keeps painting the rows it holds. `refresh` records that Refresh
-    /// started the read so a failure reports itself.
+    /// started the read so a failure reports itself. The read runs under the
+    /// change counter (design D3 of `filesystem-item-rename-delete`), so a read
+    /// that overlapped a rename or Trash reads again instead of sending stale
+    /// rows.
     fn start_filesystem_group_read(&mut self, library: &MusicLibraryRef, refresh: bool) {
         self.filesystem_music
             .mark_loading_groups(&library.library_id);
@@ -520,13 +533,18 @@ impl App {
         let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let root = PathBuf::from(&library.library_id);
-            let result = filesystem::music_groups(&reads, &root, &levels);
-            let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemGroupsFetched {
-                generation,
-                library,
-                refresh,
-                result,
-            }));
+            reads.read_fresh(
+                &root,
+                || filesystem::music_groups(&reads, &root, &levels),
+                |result| {
+                    let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemGroupsFetched {
+                        generation,
+                        library,
+                        refresh,
+                        result,
+                    }));
+                },
+            );
         });
     }
 
@@ -561,7 +579,9 @@ impl App {
     /// Start one album-read worker: the mark is taken before the spawn, so a
     /// second request while it runs starts nothing, and the landing clears it.
     /// `refresh` records that Refresh started the read so a failure reports
-    /// itself.
+    /// itself. The read runs under the change counter (design D3 of
+    /// `filesystem-item-rename-delete`), so a read that overlapped a rename or
+    /// Trash reads again instead of sending stale rows.
     fn start_filesystem_album_read(
         &mut self,
         library: &MusicLibraryRef,
@@ -575,13 +595,19 @@ impl App {
         let album_id = album.to_owned();
         let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
-            let result = filesystem::album_tracks(&reads, &root, &album_id);
-            let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemAlbumTracksFetched {
-                generation,
-                album: album_id,
-                refresh,
-                result,
-            }));
+            let send_album_id = album_id.clone();
+            reads.read_fresh(
+                &root,
+                || filesystem::album_tracks(&reads, &root, &album_id),
+                |result| {
+                    let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemAlbumTracksFetched {
+                        generation,
+                        album: send_album_id,
+                        refresh,
+                        result,
+                    }));
+                },
+            );
         });
     }
 
@@ -622,15 +648,20 @@ impl App {
         let dir_key = dir.to_owned();
         let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
-            let result = filesystem::folder_entries(&reads, &root, &dir_path);
-            let _ = tx.send(LibEvent::Music(
-                MusicEvent::FilesystemFolderEntriesFetched {
-                    generation,
-                    dir: dir_key,
-                    refresh,
-                    result,
+            reads.read_fresh(
+                &root,
+                || filesystem::folder_entries(&reads, &root, &dir_path),
+                |result| {
+                    let _ = tx.send(LibEvent::Music(
+                        MusicEvent::FilesystemFolderEntriesFetched {
+                            generation,
+                            dir: dir_key,
+                            refresh,
+                            result,
+                        },
+                    ));
                 },
-            ));
+            );
         });
     }
 }

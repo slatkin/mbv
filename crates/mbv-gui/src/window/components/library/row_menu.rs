@@ -3,7 +3,7 @@
 //! composite paints them and names the entry a press picked.
 
 use crate::bridge::frame::library::GuiMenuEntryFrame;
-use crate::window::components::popup::menu::entry::MenuEntry;
+use crate::window::components::popup::menu::entry::{MenuEntry, MenuTone};
 
 /// The index View Detail reports. The core's entries report their own
 /// shared-builder index, which is far below it, so a press names View Detail
@@ -21,11 +21,11 @@ pub(super) fn view_detail_entry() -> MenuEntry {
     }
 }
 
-/// The right-click menu's entries in the row menu's entry shape: the
-/// Library's entries carry no destructive flag, and the entry's own
-/// `index` — the core's shared-builder order — rides in the frame the
+/// The right-click menu's entries in the row menu's entry shape: the entry's
+/// own `index` — the core's shared-builder order — rides in the frame the
 /// conversion keeps, so the menu paints and reports it and a press names the
-/// entry it painted.
+/// entry it painted. A destructive entry paints the canvas's destructive tone
+/// under a divider (change `filesystem-item-rename-delete`, task 4.1).
 pub(super) fn row_menu_entries(entries: &[GuiMenuEntryFrame]) -> Vec<MenuEntry> {
     entries
         .iter()
@@ -33,6 +33,11 @@ pub(super) fn row_menu_entries(entries: &[GuiMenuEntryFrame]) -> Vec<MenuEntry> 
             label: entry.label.clone(),
             shortcut: entry.key_hint.clone(),
             index: Some(entry.index),
+            tone: if entry.destructive {
+                MenuTone::Destructive
+            } else {
+                MenuTone::Normal
+            },
             ..MenuEntry::default()
         })
         .collect()

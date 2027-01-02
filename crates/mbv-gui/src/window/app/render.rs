@@ -21,6 +21,7 @@ use crate::window::components::panel::{
 };
 use crate::window::components::playlists::PlaylistsScreen;
 use crate::window::components::reader::ReaderMount;
+use crate::window::components::rename_overlay::RenameOverlay;
 
 use super::reader_wiring::{ParkedBookBar, ReaderHost};
 use crate::window::components::snapcast::SnapcastScreen;
@@ -437,10 +438,10 @@ pub(super) fn queue_column(
     }
 }
 
-/// The window's window-modal overlays (D6): the raised `Confirm` and
-/// `DaemonLost` frames, painted over every panel. The row menu, track popover,
-/// and playback-target chooser paint inside their panels; the root mounts
-/// nothing for them, as `App` does.
+/// The window's window-modal overlays (D6): the raised `Confirm`,
+/// `DaemonLost`, and `RenameFilesystem` frames, painted over every panel. The
+/// row menu, track popover, and playback-target chooser paint inside their
+/// panels; the root mounts nothing for them, as `App` does.
 pub(super) fn overlay_layer(overlay: Option<&GuiOverlayFrame>) -> Element {
     match overlay {
         // The App's raised confirmation modal, window-modal over every panel
@@ -467,6 +468,23 @@ pub(super) fn overlay_layer(overlay: Option<&GuiOverlayFrame>) -> Element {
                 daemon_log_path: daemon_log_path.clone(),
                 restart_error: restart_error.clone(),
                 buttons: buttons.clone(),
+            }
+        },
+        // The window-modal Filesystem rename dialog (change
+        // `filesystem-item-rename-delete`, task 3.2, design D5): the field
+        // takes the keyboard, and the commit and cancel answers name the
+        // frame's request id.
+        Some(GuiOverlayFrame::RenameFilesystem {
+            request_id,
+            heading,
+            initial_name,
+            extension,
+        }) => rsx! {
+            RenameOverlay {
+                request_id: *request_id,
+                heading: heading.clone(),
+                initial_name: initial_name.clone(),
+                extension: extension.clone(),
             }
         },
         _ => rsx! {},

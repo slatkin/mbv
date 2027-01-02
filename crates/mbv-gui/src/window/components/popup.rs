@@ -30,9 +30,9 @@ pub mod dialog;
 pub mod menu;
 
 mod clamp;
-mod look;
+pub(in crate::window::components) mod look;
 mod press;
-mod style;
+pub(in crate::window::components) mod style;
 
 /// The measured placement a card takes (design D1, D10): the values the surface
 /// that anchors it measures, which override the look's placement tokens. A

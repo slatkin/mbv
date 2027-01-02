@@ -146,11 +146,27 @@ fn under_branch(chain: &[Handed], depth: usize) -> bool {
 /// carries no fact. The walk closes the run on every row this gives no well
 /// (`well_row`), so the artist roots an open collection holds stay the roots of
 /// their own group (`tree-accordion-library-roots` design D5).
+/// Leading icon for a row in a Filesystem Folders view (`*:folders` list id).
+fn filesystem_folders_row_icon(list_id: &str, key: &str) -> Option<super::TreeRowIcon> {
+    use crate::gui_core::{FOLDER_PREFIX, FOLDERS_LIST_SUFFIX, TRACK_PREFIX};
+    if !list_id.ends_with(FOLDERS_LIST_SUFFIX) {
+        return None;
+    }
+    if key.starts_with(FOLDER_PREFIX) {
+        Some(super::TreeRowIcon::Folder)
+    } else if key.starts_with(TRACK_PREFIX) {
+        Some(super::TreeRowIcon::Music)
+    } else {
+        Some(super::TreeRowIcon::Unknown)
+    }
+}
+
 fn item_extra(
     row: &GuiListRowFrame,
     position: Option<usize>,
     inset: WellInset,
     under_branch: bool,
+    icon: Option<super::TreeRowIcon>,
 ) -> TreeExtra {
     match row.role {
         GuiRowRole::Root => TreeExtra::Item {
@@ -158,18 +174,28 @@ fn item_extra(
             well: None,
             inset,
             under_branch: false,
+            icon,
         },
         GuiRowRole::Branch => TreeExtra::Item {
             sibling: position,
             well: Some(WellEdge::Only),
             inset,
             under_branch: false,
+            icon,
         },
         GuiRowRole::Leaf if row.depth >= 1 => TreeExtra::Item {
             sibling: position,
             well: Some(WellEdge::Only),
             inset,
             under_branch,
+            icon,
+        },
+        GuiRowRole::Leaf if icon.is_some() => TreeExtra::Item {
+            sibling: None,
+            well: None,
+            inset,
+            under_branch: false,
+            icon,
         },
         GuiRowRole::Collection
         | GuiRowRole::Leaf
@@ -262,7 +288,8 @@ pub(super) fn painted(frame: &GuiListFrame, state: &ListState, shown_columns: us
                 }
                 let leaf_under_branch =
                     row.role == GuiRowRole::Leaf && under_branch(&chain, row.depth);
-                let extra = item_extra(row, siblings[index], inset, leaf_under_branch);
+                let icon = filesystem_folders_row_icon(frame.id.as_str(), row.key.as_str());
+                let extra = item_extra(row, siblings[index], inset, leaf_under_branch, icon);
                 // A row that is shrinking out is no fact of the list's: the
                 // window's keys, the accordion, the rail, the drag, and the
                 // pinned band name the rows the animation ends with.

@@ -312,3 +312,65 @@ fn pinned_header_dropdowns_stay_within_hidpi_window(
     );
     assert!(y >= 0.0 && y + h <= f64::from(LOGICAL_HEIGHT) + 0.5);
 }
+
+fn bottom_row_menu_app() -> Element {
+    use crate::window::components::popup::PopupPlacement;
+    use crate::window::components::popup::menu::entry::{MenuEntry, MenuTone};
+    use crate::window::components::popup::menu::{Menu, MenuLook};
+
+    provide_viewport();
+    let entries = vec![
+        MenuEntry {
+            label: "Play All".to_owned(),
+            ..MenuEntry::default()
+        },
+        MenuEntry {
+            label: "Shuffle".to_owned(),
+            ..MenuEntry::default()
+        },
+        MenuEntry {
+            label: "Enqueue".to_owned(),
+            ..MenuEntry::default()
+        },
+        MenuEntry {
+            label: "Rename".to_owned(),
+            ..MenuEntry::default()
+        },
+        MenuEntry {
+            label: "Delete".to_owned(),
+            tone: MenuTone::Destructive,
+            ..MenuEntry::default()
+        },
+    ];
+    let placement = PopupPlacement {
+        top: Some(format!("{}px", LOGICAL_HEIGHT - 20.0)),
+        left: Some("100px".to_owned()),
+        ..PopupPlacement::default()
+    };
+    rsx! {
+        style { "{APP_CSS}" }
+        div {
+            style: "width: 400px; height: 700px;",
+            div {
+                class: "fixed",
+                style: "left: 0; top: 0; width: 0; height: 0; z-index: 37;",
+                Menu { look: MenuLook::RowActions, placement, entries }
+            }
+        }
+    }
+}
+
+/// Regression (user report 2027-01-02): a right-click row menu opened near the
+/// bottom edge clamps upward inside the viewport instead of running off-screen.
+#[test]
+fn bottom_row_menu_clamps_within_viewport() {
+    let doc = hidpi_doc(VirtualDom::new(bottom_row_menu_app));
+    let (x, y, w, h) = rect_of(&doc, "[data-row-menu]");
+
+    assert!(x >= 0.0 && x + w <= f64::from(LOGICAL_WIDTH) + 0.5);
+    assert!(y >= 0.0, "row menu top edge ({y}) overflowed top of window");
+    assert!(
+        y + h <= f64::from(LOGICAL_HEIGHT) + 0.5,
+        "row menu bottom edge ({y} + {h}) overflowed {LOGICAL_HEIGHT} px window"
+    );
+}

@@ -43,7 +43,7 @@ use crate::window::library::LIBRARY_ROW_TITLE_WEIGHT;
 use crate::window::theme::{EfToken, canvas_var, ef_var};
 
 use super::geometry::{TREE_INSET_PX, TREE_TRAY_INSET_PX};
-use super::{TreeExtra, WellInset, indent_px};
+use super::{TreeExtra, WellInset, indent_px, row_icon, tree_row_icon_element};
 
 /// Whether `row` is a tray row (design D1): a banded root that carries a play
 /// state, such as an episode under a show.
@@ -134,6 +134,7 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
         let ring = if row.art.is_some() { None } else { progress };
         rsx! { PlayMark { play: mark, progress: ring } }
     });
+    let icon = row_icon(row).map(|kind| tree_row_icon_element(kind, state.open == Some(true)));
     let extra = row.extra.paint(&row.cells);
     let row_class = face_class(row.expandable);
     let press = handlers.press;
@@ -154,6 +155,9 @@ pub(super) fn root(paint: &LevelRow<'_, TreeExtra>) -> Element {
                 ..row_markers(row, state),
                 if let Some(lead) = lead {
                     {lead}
+                }
+                if let Some(icon) = icon {
+                    {icon}
                 }
                 {thumb}
                 {title}

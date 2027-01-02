@@ -114,6 +114,14 @@ pub enum CoreInput {
     /// rolling-window switch. The panel paints for the destination the window
     /// shows, so the core writes that destination's own panel state.
     Summary(crate::bridge::intent::GuiSummaryIntent),
+    /// The window-modal rename dialog's commit answer (change
+    /// `filesystem-item-rename-delete`, task 3.1, design D5): the name the
+    /// window's field holds, named by the dialog's `request_id` so a stale
+    /// commit from a closed dialog drops against a later dialog.
+    CommitFilesystemRename { request_id: u64, name: String },
+    /// The window-modal rename dialog's cancel answer (design D5): the
+    /// dialog's `request_id`, so a stale cancel from a closed dialog drops.
+    CancelFilesystemRename { request_id: u64 },
     /// One pointer act (design D8): the component names the semantic target
     /// it painted and the gesture, so the core runs the per-target handling
     /// the hit map reaches today. Until the components send it, the act is a

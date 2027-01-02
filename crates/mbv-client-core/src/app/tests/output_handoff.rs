@@ -14,7 +14,7 @@ use crate::app::tests::*;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
 use rstest::rstest;
 
-fn key(code: Key) -> KeyEvent {
+pub(super) fn key(code: Key) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
 

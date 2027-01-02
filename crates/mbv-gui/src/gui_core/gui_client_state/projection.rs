@@ -4,6 +4,7 @@
 
 use mbv_queue::{NamedQueueId, QueueSlotId};
 use mbv_ui_model::context_menu::ContextAction;
+use mbv_ui_model::filesystem::FilesystemEntryKind;
 use mbv_ui_msg::TrackChipKind;
 
 use super::daemon_lost::daemon_lost_buttons;
@@ -131,6 +132,17 @@ pub enum GuiOverlayProjection {
     /// the live snapshot's rows, the availability, and the shown Player
     /// owner's volume facts.
     SpeakerDropdown(GuiSpeaker),
+    /// The window-modal Filesystem rename dialog (change
+    /// `filesystem-item-rename-delete`, task 3.1, design D5): the request id
+    /// its commit and cancel answers name, the heading, the name the field
+    /// opens with, and the read-only extension suffix a file keeps. The
+    /// target stays in the core's held state (`GuiOverlay::RenameFilesystem`).
+    RenameFilesystem {
+        request_id: u64,
+        heading: String,
+        initial_name: String,
+        extension: Option<String>,
+    },
     /// The shared confirmation modal the App raised (`ask_confirm`): the
     /// message and the button row, as the frame carries them. The action
     /// stays in the core's held state (`GuiOverlay::Confirm`).
@@ -275,7 +287,8 @@ impl GuiCore {
                             Some(
                                 ContextAction::RemoveFromQueue(_)
                                     | ContextAction::RemoveSelection(_)
-                                    | ContextAction::ClearQueue,
+                                    | ContextAction::ClearQueue
+                                    | ContextAction::FilesystemDelete(_),
                             )
                         ),
                     })
@@ -321,6 +334,22 @@ impl GuiCore {
                 x: menu.x,
                 y: menu.y,
             }),
+            // The rename dialog's heading, opening name, and extension suffix
+            // are the target's own facts (design D5): a file edits its stem
+            // and keeps its extension painted read-only after the field, a
+            // folder edits its whole name and carries no suffix.
+            Some(GuiOverlay::RenameFilesystem { request_id, target }) => {
+                Some(GuiOverlayProjection::RenameFilesystem {
+                    request_id: *request_id,
+                    heading: match target.kind {
+                        FilesystemEntryKind::File => "Rename file",
+                        FilesystemEntryKind::Directory => "Rename folder",
+                    }
+                    .to_string(),
+                    initial_name: target.editable_name(),
+                    extension: target.extension().map(|extension| format!(".{extension}")),
+                })
+            }
             // The confirm's message and button row are the modal's own text:
             // the frame carries them verbatim, and the action stays in the
             // core's held state so a press or key answers what the window

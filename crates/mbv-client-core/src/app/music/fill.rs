@@ -108,7 +108,9 @@ impl App {
     /// Deduped on the level-fill state through the single shared decision
     /// (`LevelFillState::action_for`), so a warm-up and a candidate request for
     /// one level never both run. A folder that is no longer readable starts
-    /// nothing.
+    /// nothing. The read runs under the change counter (design D3 of
+    /// `filesystem-item-rename-delete`), so a fill that overlapped a rename or
+    /// Trash reads again instead of sending stale rows.
     fn filesystem_fill_level(&mut self, library: &MusicLibraryRef, level: &str) {
         if self
             .filesystem_music_folder_index_of(&library.library_id)
@@ -135,15 +137,19 @@ impl App {
         let root = PathBuf::from(&library.library_id);
         let level_id = level.to_owned();
         std::thread::spawn(move || {
-            let (artists, track_counts, covers) =
-                filesystem_level_artists(&reads, &root, &level_id);
-            let _ = tx.send(LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {
-                level: level_key,
-                generation,
-                artists,
-                track_counts,
-                covers,
-            }));
+            reads.read_fresh(
+                &root,
+                || filesystem_level_artists(&reads, &root, &level_id),
+                |(artists, track_counts, covers)| {
+                    let _ = tx.send(LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {
+                        level: level_key,
+                        generation,
+                        artists,
+                        track_counts,
+                        covers,
+                    }));
+                },
+            );
         });
     }
 
@@ -201,7 +207,10 @@ impl App {
 
     /// Drop the in-memory image entries of `covers` at both Filesystem cover
     /// sizes (PR 1174 review), so the next paint reads the file again.
-    fn drop_filesystem_cover_images(&mut self, covers: &[mbv_filesystem::Cover]) {
+    pub(in crate::app) fn drop_filesystem_cover_images(
+        &mut self,
+        covers: &[mbv_filesystem::Cover],
+    ) {
         for cover in covers {
             let Some(path) = cover.path().to_str() else {
                 continue;

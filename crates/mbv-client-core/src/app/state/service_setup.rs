@@ -281,12 +281,44 @@ pub(in crate::app) type FilesystemFolderEntriesReadFn = std::sync::Arc<
         + Sync,
 >;
 
+/// The Filesystem rename seam (change `filesystem-item-rename-delete`, task
+/// 2.2, design D3): the added folders, readable or not, the entry to rename,
+/// and the new name. It answers the destination path. Production builds it
+/// over `mbv_filesystem::rename_entry`; a test installs its own stub, so no
+/// test renames a real path.
+pub(in crate::app) type FilesystemRenameFn = std::sync::Arc<
+    dyn Fn(
+            &[std::path::PathBuf],
+            &mbv_filesystem::LibraryEntry,
+            &str,
+        ) -> Result<std::path::PathBuf, mbv_filesystem::FilesystemError>
+        + Send
+        + Sync,
+>;
+
+/// The Filesystem Trash seam (change `filesystem-item-rename-delete`, task
+/// 2.2, design D3), as [`FilesystemRenameFn`] is for rename: the added
+/// folders, readable or not, and the entries to move. It answers the per-path
+/// outcome. Production builds it over `mbv_filesystem::trash_entries`; a test
+/// installs its own stub, so no test touches the real OS Trash.
+pub(in crate::app) type FilesystemTrashFn = std::sync::Arc<
+    dyn Fn(
+            &[std::path::PathBuf],
+            &[mbv_filesystem::LibraryEntry],
+        ) -> Result<mbv_filesystem::TrashBatchOutcome, mbv_filesystem::FilesystemError>
+        + Send
+        + Sync,
+>;
+
 /// The Filesystem Music folder reads (change `add-filesystem-service`, design
 /// D4): the disk reads a Music destination makes, each off the core thread.
 /// Every read takes the library folder as its root, so the ids it answers stay
 /// inside the library. Production builds them over the `mbv_filesystem` mapping
 /// functions; a test answers them with the rows it names, so no test reads a
-/// real path. The value is a plain cloneable seam, so a worker thread holds its
+/// real path. The rename and Trash mutations ride the same seam (change
+/// `filesystem-item-rename-delete`, task 2.2, design D3), so a mutation worker
+/// runs off the core thread too and no test touches a real path or the OS
+/// Trash. The value is a plain cloneable seam, so a worker thread holds its
 /// own copy and no read ever runs on the core thread.
 #[derive(Clone)]
 pub(in crate::app) struct FilesystemMusicReads {
@@ -306,7 +338,29 @@ pub(in crate::app) struct FilesystemMusicReads {
     /// Recursive audio tracks under one directory for plain folder view
     /// playback.
     pub(in crate::app) folder_tracks: FilesystemFolderReadFn<mbv_music_model::MusicTrack>,
+    /// The rename mutation: the added folders, readable or not, the entry to
+    /// rename, and the new name; it answers the destination path (change
+    /// `filesystem-item-rename-delete`, task 2.2).
+    pub(in crate::app) rename: FilesystemRenameFn,
+    /// The Trash mutation: the added folders, readable or not, and the entries
+    /// to move; it answers the per-path outcome (change
+    /// `filesystem-item-rename-delete`, task 2.2).
+    pub(in crate::app) trash: FilesystemTrashFn,
+    /// Per-library change counters (change `filesystem-item-rename-delete`,
+    /// task 2.3, design D3): a rename or Trash worker locks and increases the
+    /// counter of each added folder containing a changed path after a disk
+    /// mutation succeeds, and every list read worker uses [`Self::read_fresh`]
+    /// to send only rows read while its library's counter held still, so a
+    /// read that overlapped a mutation in that library never paints stale rows
+    /// while reads of other libraries proceed undisturbed. Clones share the
+    /// counters through the `Arc`.
+    pub(in crate::app) change_counters:
+        std::sync::Arc<std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, u64>>>,
 }
+
+/// Maximum attempts [`FilesystemMusicReads::read_fresh`] makes when mutations
+/// keep overlapping a read, so a sustained storm cannot spin a worker thread.
+const MAX_FRESH_READ_ATTEMPTS: usize = 8;
 
 impl FilesystemMusicReads {
     /// The reads a real disk answers: the `mbv_filesystem` folder mapping.
@@ -319,11 +373,17 @@ impl FilesystemMusicReads {
             covers: std::sync::Arc::new(mbv_filesystem::album_cover),
             folder_entries: std::sync::Arc::new(mbv_filesystem::folder_entries),
             folder_tracks: std::sync::Arc::new(mbv_filesystem::folder_tracks),
+            rename: std::sync::Arc::new(mbv_filesystem::rename_entry),
+            trash: std::sync::Arc::new(mbv_filesystem::trash_entries),
+            change_counters: std::sync::Arc::new(std::sync::Mutex::new(
+                std::collections::HashMap::new(),
+            )),
         }
     }
 
     /// The reads that answer no row and touch no disk, for a stub session. A
-    /// test that drives a Music read installs its own answer.
+    /// test that drives a Music read installs its own answer. The mutations
+    /// answer a no-op, so a stub session touches no disk or OS Trash either.
     #[must_use]
     pub(in crate::app) fn nothing() -> Self {
         Self {
@@ -335,6 +395,85 @@ impl FilesystemMusicReads {
                 Ok(mbv_filesystem::FolderListing::default())
             }),
             folder_tracks: std::sync::Arc::new(|_root, _dir| Ok(Vec::new())),
+            // A stub rename answers the entry's own path, the unchanged-name
+            // outcome, and a stub Trash batch answers an empty outcome; a test
+            // that drives a mutation installs its own closure.
+            rename: std::sync::Arc::new(|_added, entry, _new_name| Ok(entry.path.clone())),
+            trash: std::sync::Arc::new(|_added, _entries| {
+                Ok(mbv_filesystem::TrashBatchOutcome {
+                    trashed: Vec::new(),
+                    failed: Vec::new(),
+                })
+            }),
+            change_counters: std::sync::Arc::new(std::sync::Mutex::new(
+                std::collections::HashMap::new(),
+            )),
+        }
+    }
+
+    /// Run one Filesystem list read under `library_root`'s change counter
+    /// (change `filesystem-item-rename-delete`, task 2.3, design D3): note the
+    /// counter, read the disk without holding the lock, then lock the counter
+    /// again. When it is unchanged, send the result while the lock is held, so
+    /// a mutation cannot land between the check and the send; when it changed,
+    /// a rename or Trash ran in this library during the read, so the rows are
+    /// stale and the read runs again (up to [`MAX_FRESH_READ_ATTEMPTS`]). Play
+    /// and enqueue reads do not use this helper.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the counter lock is poisoned, as every core reader of a
+    /// configuration lock already does.
+    pub(in crate::app) fn read_fresh<T>(
+        &self,
+        library_root: &std::path::Path,
+        read: impl Fn() -> T,
+        send: impl FnOnce(T),
+    ) {
+        for attempt in 0..MAX_FRESH_READ_ATTEMPTS {
+            let noted = self
+                .change_counters
+                .lock()
+                .unwrap()
+                .get(library_root)
+                .copied()
+                .unwrap_or(0);
+            let result = read();
+            let counters = self.change_counters.lock().unwrap();
+            let current = counters.get(library_root).copied().unwrap_or(0);
+            if current == noted || attempt + 1 == MAX_FRESH_READ_ATTEMPTS {
+                send(result);
+                return;
+            }
+            drop(counters);
+        }
+    }
+
+    /// Lock and increase the change counter of every added folder containing
+    /// any path in `changed_paths` after a successful disk mutation and before
+    /// the mutation's own event is sent (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D3), so every list
+    /// read that overlapped the mutation in an affected library reads again
+    /// while reads of unrelated libraries are undisturbed.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the counter lock is poisoned, as every core reader of a
+    /// configuration lock already does.
+    pub(in crate::app) fn note_change_for_paths(
+        &self,
+        added_folders: &[std::path::PathBuf],
+        changed_paths: &[&std::path::Path],
+    ) {
+        if changed_paths.is_empty() {
+            return;
+        }
+        let mut counters = self.change_counters.lock().unwrap();
+        for folder in added_folders {
+            if changed_paths.iter().any(|path| path.starts_with(folder)) {
+                let entry = counters.entry(folder.clone()).or_insert(0);
+                *entry += 1;
+            }
         }
     }
 }

@@ -79,6 +79,12 @@ impl GuiListId {
     pub fn new(id: impl Into<String>) -> Self {
         Self(id.into())
     }
+
+    /// The id string.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 impl fmt::Display for GuiListId {
