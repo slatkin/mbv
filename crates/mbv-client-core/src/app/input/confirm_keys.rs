@@ -60,6 +60,12 @@ impl App {
                     let _ = self.send_named_queue_close(queue);
                 }
             }
+            // The Filesystem delete confirm (change
+            // `filesystem-item-rename-delete`, task 2.1): no handler runs it
+            // yet — re-checking eligibility and spawning the Trash worker land
+            // with the mutation flow (task 2.3) — so every key answers no
+            // effect and leaves the modal mounted.
+            ConfirmAction::DeleteFilesystemItems(_) => {}
         }
         false
     }

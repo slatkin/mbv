@@ -501,6 +501,11 @@ impl App {
             Some(ContextAction::FindInLibrary(request)) => {
                 self.find_in_library(request);
             }
+            // The Filesystem rename and delete actions (change
+            // `filesystem-item-rename-delete`, task 2.1) are disk mutations,
+            // not navigation; no handler runs them yet — their dispatch lands
+            // with the mutation flow (task 2.3) — so they pass through every
+            // handler and answer no effect in this arm.
             None
             | Some(
                 ContextAction::Play
@@ -538,7 +543,9 @@ impl App {
                 | ContextAction::HomeEnqueueSelection(_)
                 | ContextAction::ShowVisualizer
                 | ContextAction::ShowMediaArt
-                | ContextAction::HideVisualSlot,
+                | ContextAction::HideVisualSlot
+                | ContextAction::FilesystemRename(_)
+                | ContextAction::FilesystemDelete(_),
             ) => {}
         }
     }
