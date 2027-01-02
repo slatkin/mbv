@@ -80,53 +80,6 @@ impl GuiHomeRowId {
         }
     }
 
-    /// Parse a row key minted by [`Self::row_key`] back into a stable
-    /// [`GuiHomeRowId`], `None` for any other string.
-    #[must_use]
-    pub fn from_row_key(key: &str) -> Option<Self> {
-        if let Some(item_id) = key.strip_prefix("home-continue:") {
-            return Some(Self::Continue(item_id.to_owned()));
-        }
-        let rest = key.strip_prefix("home-recent:")?;
-        let (provider, value) = rest.split_once(':')?;
-        let content_id = match provider {
-            "Emby" => QueueItemContentId::Emby(value.to_owned()),
-            "Feed" => QueueItemContentId::Feed(value.to_owned()),
-            "Audiobookshelf" => {
-                let (library_item_id, episode_id) = split_len_pair(value)?;
-                QueueItemContentId::Audiobookshelf {
-                    library_item_id,
-                    episode_id,
-                }
-            }
-            "AudiobookshelfBook" => QueueItemContentId::AudiobookshelfBook {
-                library_item_id: value.to_owned(),
-            },
-            "Twitch" => QueueItemContentId::Twitch(value.to_owned()),
-            "Subsonic" => {
-                let (library_id, track_id) = split_len_pair(value)?;
-                QueueItemContentId::Subsonic {
-                    library_id,
-                    track_id,
-                }
-            }
-            // The origin and the library are the two length-prefixed fields, so
-            // the pair nests: the outer split reads the origin and hands the
-            // library and the path to the inner one.
-            "Filesystem" => {
-                let (origin, rest) = split_len_pair(value)?;
-                let (library, path) = split_len_pair(&rest)?;
-                QueueItemContentId::Filesystem {
-                    origin,
-                    library,
-                    path,
-                }
-            }
-            _ => return None,
-        };
-        Some(Self::Recent(content_id))
-    }
-
     /// The id this row takes in `RowsInView` (gui-delineated-rows design D7):
     /// one opaque string the window sends and the core matches its own Home
     /// rows by, so the row art set never names a position. A `Continue`
@@ -184,16 +137,6 @@ fn content_id_parts(id: &QueueItemContentId) -> (&'static str, String) {
             ),
         ),
     }
-}
-
-/// Decode a length-prefixed `<len>:<first>:<second>` pair produced by
-/// [`content_id_parts`].
-fn split_len_pair(value: &str) -> Option<(String, String)> {
-    let (len_str, rest) = value.split_once(':')?;
-    let len: usize = len_str.parse().ok()?;
-    let first = rest.get(..len)?;
-    let second = rest.get(len..)?.strip_prefix(':')?;
-    Some((first.to_owned(), second.to_owned()))
 }
 
 /// The text a queue item's content id takes inside a `RowsInView` Home id

@@ -1415,7 +1415,7 @@ The open dropdown SHALL show a filter field. Text in the field SHALL narrow the 
 
 ### Requirement: The collection selection persists per destination
 
-Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Feeds subscriptions. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A collection-dropdown destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry. A Shows destination's open section row, an Emby homevideos feed-view destination's open group row, and an Audiobookshelf Podcasts destination's open group row (`gui-tree-navigation`) SHALL persist through the same file; a Shows, homevideos feed-view, or Podcasts destination with no saved open category SHALL start with every category closed. Every list's selected item (Home, Feeds, Music album or artist page, Shows, plain and feed-view Emby libraries including Favourites, Audiobooks, Podcasts, and Playlists) SHALL persist in the launch-location file whenever changed, as well as at orderly exit.
+Each destination SHALL keep its own selection while the GUI Client runs. Every collection dropdown selection SHALL persist across a restart through the same launch-location entry, keyed by collection target: Feeds subscriptions. The Music entry of that file SHALL hold the open Music collection (`gui-tree-navigation`). An entry written before targets existed SHALL load as Music. A collection-dropdown destination with no saved selection SHALL start on All. The list's sort SHALL persist by the requirement "The list sort persists per destination", not through this entry. A Shows destination's open section row, an Emby homevideos feed-view destination's open group row, and an Audiobookshelf Podcasts destination's open group row (`gui-tree-navigation`) SHALL persist through the same file; a Shows, homevideos feed-view, or Podcasts destination with no saved open category SHALL start with every category closed. Every non-Home list's selected item (Feeds, Music album or artist page, Shows, plain and feed-view Emby libraries including Favourites, Audiobooks, Podcasts, and Playlists) SHALL persist in the launch-location file whenever changed, as well as at orderly exit. Home SHALL NOT persist its selected item across restarts.
 
 #### Scenario: The user changes destination and returns
 
@@ -1473,7 +1473,7 @@ Each destination SHALL keep its own selection while the GUI Client runs. Every c
 
 ### Requirement: Every list persists its selected item
 
-Each GUI list — Home, Feeds, Music (album or artist page), Shows, plain and feed-view Emby libraries (All and Favourites), Audiobooks, Podcasts, and Playlists — SHALL persist its selected item across restarts by stable identity and write the launch-location file whenever a persisted selection or open category changes. Opening or switching an accordion category SHALL NOT change the Hero. When the saved item is no longer in the list, or when no item was ever picked, the destination SHALL show no Hero.
+Each non-Home GUI list — Feeds, Music (album or artist page), Shows, plain and feed-view Emby libraries (All and Favourites), Audiobooks, Podcasts, and Playlists — SHALL persist its selected item across restarts by stable identity and write the launch-location file whenever a persisted selection or open category changes. Home SHALL NOT persist its selected item across restarts, so Home opens at the top with no restored selection; an older launch file's Home pick SHALL be ignored and dropped on save. Opening or switching an accordion category SHALL NOT change the Hero. When the saved item is no longer in the list, or when no item was ever picked, the destination SHALL show no Hero.
 
 #### Scenario: Another collection opens
 
@@ -1483,9 +1483,15 @@ Each GUI list — Home, Feeds, Music (album or artist page), Shows, plain and fe
 
 #### Scenario: The kept pick survives a restart
 
-- **GIVEN** the user selected an item in Home, Shows, Movies, Music, Audiobooks, Podcasts, Feeds, or Playlists
+- **GIVEN** the user selected an item in Shows, Movies, Music, Audiobooks, Podcasts, Feeds, or Playlists
 - **WHEN** the GUI Client restarts
 - **THEN** each list restores its selected item and shows its Hero once its catalog lands
+
+#### Scenario: Home does not persist its selection across a restart
+
+- **GIVEN** the user selected an item in Home
+- **WHEN** the GUI Client restarts
+- **THEN** Home opens at the top with no restored selection and no Hero
 
 #### Scenario: The kept item is gone
 

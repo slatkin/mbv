@@ -597,7 +597,11 @@ fn seed_all_list_picks(picks: &AllListsPicks) {
 
 fn assert_all_list_picks_restored(picks: &AllListsPicks) {
     crate::gui_core::test_support::stub_gui_state(|gui| {
-        assert_eq!(gui.home_selection.saved(), Some(&picks.home_row));
+        assert_eq!(
+            gui.home_selection.saved(),
+            None,
+            "Home does not persist its selected item across restarts"
+        );
         assert_eq!(
             gui.feeds_selection.picked_entry.saved().map(String::as_str),
             Some("https://example.test/a::guid-1")
@@ -642,9 +646,9 @@ fn assert_all_list_picks_restored(picks: &AllListsPicks) {
     });
 }
 
-/// Contract: selected items across every list (Home, Feeds, Shows, plain Emby
-/// and its Favourites view, Audiobooks, Podcasts, Music artist page, and
-/// Playlists) survive a save, reload, and restore cycle.
+/// Contract: selected items across every non-Home list (Feeds, Shows, plain
+/// Emby, Audiobooks, Podcasts, Music artist page, and Playlists) survive a
+/// save, reload, and restore cycle, while Home does not persist its selection.
 #[test]
 fn selected_items_across_all_lists_survive_a_restart() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
@@ -655,6 +659,13 @@ fn selected_items_across_all_lists_survive_a_restart() {
 
     let saved =
         crate::gui_core::test_support::with_stub_gui(&mut source, |core| core.gui_launch_state());
+    assert!(
+        !saved
+            .picks
+            .iter()
+            .any(|pick| pick.destination == mbv_config::TabIdentity::Home),
+        "Home selection is not written to the launch state"
+    );
     mbv_config::save_gui_launch_state(&saved).expect("the snapshot is written");
     let loaded = mbv_config::load_gui_launch_state().expect("the snapshot is read");
 
@@ -673,4 +684,44 @@ fn selected_items_across_all_lists_survive_a_restart() {
         &opened
     ));
     assert_all_list_picks_restored(&picks);
+}
+
+/// Contract: an older launch file that still holds a saved Home pick loads
+/// cleanly without restoring `home_selection` and drops the Home pick on save.
+#[test]
+fn a_saved_home_pick_from_an_older_launch_file_is_ignored_and_dropped() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let http = MockHttp::new();
+    let mut state = mbv_config::first_launch();
+    state.picks.push(mbv_config::GuiLaunchListPick {
+        destination: mbv_config::TabIdentity::Home,
+        scope: mbv_config::GuiLaunchPickScope::Primary,
+        item_key: "home-continue:item-1".to_owned(),
+    });
+
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        *gui = crate::gui_core::GuiClientState::new(false);
+    });
+    let mut app = all_lists_launch_app(&http);
+    let GuiLaunchOpen::Opened(opened) =
+        crate::gui_core::test_support::open_launch_destination(&mut app, &state)
+    else {
+        panic!("the catalog is present, so phase 1 opens");
+    };
+    assert!(crate::gui_core::test_support::restore_launch_collections(
+        &mut app, &state, &opened
+    ));
+
+    crate::gui_core::test_support::stub_gui_state(|gui| {
+        assert_eq!(gui.home_selection.saved(), None);
+    });
+    let resaved =
+        crate::gui_core::test_support::with_stub_gui(&mut app, |core| core.gui_launch_state());
+    assert!(
+        !resaved
+            .picks
+            .iter()
+            .any(|pick| pick.destination == mbv_config::TabIdentity::Home),
+        "legacy Home pick is dropped on save"
+    );
 }

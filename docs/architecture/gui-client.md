@@ -2624,9 +2624,9 @@ open folder group and the
 one entry per flat list whose sort or layout the session changed, keyed by
 destination identity (gui-flat-list-sort design D10); one `summary_prefs` entry
 per eligible destination holding its summary panel's mode and Hide played
-choice; one `picks` entry per destination holding the selected item's
-stable key, and an older file's `Favourites`-scoped pick loads and is dropped
-unfilled; and `playlists_pick` for the Playlists screen. Each collection entry
+choice; one `picks` entry per non-Home destination holding the selected item's
+stable key, and an older file's Home or `Favourites`-scoped pick loads and is
+dropped unfilled; and `playlists_pick` for the Playlists screen. Each collection entry
 names its `target`, so saved ids restore only to their own dropdown; an entry
 written before the target field loads as Music. The core reads the file once
 before the first step, saves it whenever a user input changes a persisted field

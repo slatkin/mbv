@@ -586,20 +586,3 @@ fn two_recent_rows_with_swapped_field_boundaries_keep_distinct_keys() {
 
     assert_ne!(left.row_key(), right.row_key());
 }
-
-/// Contract: a Home row key hands back the row it names. A `Recently added`
-/// Filesystem row carries three free-text fields (the origin machine, the
-/// library folder, and the track's path) whose text contains the key's own
-/// separators, so the key's encoding must name that row and no other
-/// (`add-filesystem-service` D5).
-#[test]
-fn a_filesystem_row_key_round_trips_through_its_fields() {
-    let row = GuiHomeRowId::Recent(QueueItemContentId::Filesystem {
-        origin: "origin:a".into(),
-        library: "/music:1".into(),
-        path: "Album/Track.flac".into(),
-    });
-    let key = row.row_key();
-
-    assert_eq!(GuiHomeRowId::from_row_key(&key), Some(row));
-}

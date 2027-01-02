@@ -1,13 +1,13 @@
 //! Per-list selected-item persistence and restore for [`GuiLaunchState`]: every
-//! GUI list (Home, Feeds, Music — both album and artist page, Shows, plain and
-//! feed-view Emby libraries, Audiobooks, Podcasts, and the Playlists screen)
-//! saves and restores its selected item by stable identity.
+//! non-Home GUI list (Feeds, Music — both album and artist page, Shows, plain
+//! and feed-view Emby libraries, Audiobooks, Podcasts, and the Playlists
+//! screen) saves and restores its selected item by stable identity. Home does
+//! not persist its selected item so launches always open at the top of Home.
 
 use mbv_config::{GuiLaunchListPick, GuiLaunchPickScope, GuiLaunchState, TabIdentity};
 
 use super::destinations::{destination_identity, presented_destinations};
 use super::{GuiCore, LaunchDestination};
-use crate::gui_core::gui_library::home::GuiHomeRowId;
 use crate::gui_core::gui_library::music::{
     GuiMusicArtistPagePick, album_row_id, artist_row_id, in_collection, parse_artist_row_id,
     row_in_collection,
@@ -22,13 +22,6 @@ impl GuiCore {
     /// retained picks for destinations whose catalog has not landed yet.
     pub(super) fn gui_launch_picks(&self) -> Vec<GuiLaunchListPick> {
         let mut picks = Vec::new();
-        if let Some(row) = self.gui.home_selection.saved() {
-            picks.push(GuiLaunchListPick {
-                destination: TabIdentity::Home,
-                scope: GuiLaunchPickScope::Primary,
-                item_key: row.row_key(),
-            });
-        }
         if let Some(entry) = self.gui.feeds_selection.picked_entry.saved() {
             picks.push(GuiLaunchListPick {
                 destination: TabIdentity::Feeds,
@@ -174,11 +167,10 @@ impl GuiCore {
     }
 
     /// Install the launch picks that do not depend on a Service library catalog
-    /// (Home, Feeds, and Playlists), and retain the raw saved collections and
-    /// picks for destinations whose catalog may not land in this session. A
-    /// legacy Favourites pick, which names the standalone view this Client
-    /// retired (change `library-summary-panel` design D6), installs nothing:
-    /// [`Self::restore_gui_launch_pick`] drops it.
+    /// (Feeds and Playlists), and retain the raw saved collections and picks
+    /// for destinations whose catalog may not land in this session. Legacy
+    /// Home and Favourites picks install nothing: [`Self::restore_gui_launch_pick`]
+    /// drops them.
     pub(super) fn restore_immediate_launch_picks(&mut self, state: &GuiLaunchState) {
         if self.gui.retained_launch_collections.is_empty() && !state.collections.is_empty() {
             self.gui
@@ -194,23 +186,15 @@ impl GuiCore {
             self.gui.playlists_pick.set(key.clone());
         }
         for pick in &state.picks {
-            match (&pick.destination, pick.scope) {
-                (TabIdentity::Home, GuiLaunchPickScope::Primary) => {
-                    if self.gui.home_selection.saved().is_none()
-                        && let Some(row) = GuiHomeRowId::from_row_key(&pick.item_key)
-                    {
-                        self.gui.home_selection.set(row);
-                    }
-                }
+            if matches!(
+                (&pick.destination, pick.scope),
                 (TabIdentity::Feeds, GuiLaunchPickScope::Primary)
-                    if self.gui.feeds_selection.picked_entry.saved().is_none() =>
-                {
-                    self.gui
-                        .feeds_selection
-                        .picked_entry
-                        .set(pick.item_key.clone());
-                }
-                _ => {}
+            ) && self.gui.feeds_selection.picked_entry.saved().is_none()
+            {
+                self.gui
+                    .feeds_selection
+                    .picked_entry
+                    .set(pick.item_key.clone());
             }
         }
     }
@@ -218,10 +202,10 @@ impl GuiCore {
     /// Restore one catalog-backed list pick. Returns `false` while its Service
     /// catalog can still land so the caller retries.
     pub(super) fn restore_gui_launch_pick(&mut self, pick: &GuiLaunchListPick) -> bool {
-        // A Favourites pick names the standalone view this Client retired
-        // (change `library-summary-panel` design D6): an older launch file still
-        // loads, and its entry is dropped rather than restored onto the
-        // library's own list.
+        // Home does not persist its selection, Feeds restores immediately, and
+        // a Favourites pick names the standalone view this Client retired
+        // (change `library-summary-panel` design D6): an older launch file's
+        // Home or Favourites entry loads and is dropped rather than restored.
         if matches!(pick.destination, TabIdentity::Home | TabIdentity::Feeds)
             || pick.scope == GuiLaunchPickScope::Favourites
         {
