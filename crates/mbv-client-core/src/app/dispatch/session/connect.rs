@@ -143,6 +143,13 @@ impl App {
         {
             return Ok((connect(endpoint), LinkId::fresh()));
         }
+        #[cfg(any(test, feature = "test"))]
+        if endpoint.is_local() {
+            return Err(std::io::Error::other(
+                "local daemon connect disabled in tests without DAEMON_ROUTE_CONNECT_OVERRIDE",
+            )
+            .into());
+        }
 
         tracing::info!(name: "daemon_route.connect.started", target: "daemon_route", endpoint = %endpoint, "connecting to daemon route; existing clients are retained");
         let link = LinkId::fresh();
