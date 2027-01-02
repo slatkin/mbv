@@ -19,7 +19,6 @@ use mbv_ui_model::settings::PanelFocus;
 use rand::seq::SliceRandom;
 
 use super::GuiLibraryMenuRow;
-use super::filesystem::run_filesystem_context_action;
 use super::music_entry;
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::item_actions::GuiLibraryMenuTarget;
@@ -365,18 +364,15 @@ fn run_filesystem_selection_row(
 }
 
 /// Run one Filesystem multi-selection entry (change
-/// `filesystem-item-rename-delete`, task 4.3, design D4 item 6): Delete runs
-/// through the shared GUI step (it opens the confirmation), and Play, Shuffle,
-/// and Enqueue run row by row, as the Music set does.
+/// `filesystem-item-rename-delete`, task 4.3, design D4 item 6): Play,
+/// Shuffle, and Enqueue run row by row, as the Music set does; Delete and any
+/// other core-owned action dispatch through `App::execute_context_action`.
 fn run_filesystem_selection_entry(
     app: &mut App,
-    gui: &mut GuiClientState,
+    gui: &GuiClientState,
     rows: &[FilesystemSelectionRow],
     action: &ContextAction,
 ) {
-    if run_filesystem_context_action(app, gui, action) {
-        return;
-    }
     let mut rows: Vec<&FilesystemSelectionRow> = rows.iter().collect();
     match action {
         ContextAction::Play | ContextAction::ShuffleMusicRow => {
@@ -397,7 +393,7 @@ fn run_filesystem_selection_entry(
                 run_filesystem_selection_row(app, gui, row, None);
             }
         }
-        _ => {}
+        other => app.execute_context_action(Some(other.clone()), None),
     }
 }
 

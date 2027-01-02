@@ -138,6 +138,7 @@ impl App {
         let level_id = level.to_owned();
         std::thread::spawn(move || {
             reads.read_fresh(
+                &root,
                 || filesystem_level_artists(&reads, &root, &level_id),
                 |(artists, track_counts, covers)| {
                     let _ = tx.send(LibEvent::Music(MusicEvent::AlbumArtistLevelFetched {

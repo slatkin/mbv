@@ -112,6 +112,25 @@ impl App {
             .collect()
     }
 
+    /// Ask the Client to open the rename dialog over `target` (change
+    /// `filesystem-item-rename-delete`, design D5). Re-validates eligibility
+    /// through [`App::filesystem_item_target`]; when `target` is no longer
+    /// eligible, nothing happens.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it already does.
+    pub fn request_rename_filesystem_item(&mut self, target: FilesystemItemTarget) {
+        if self
+            .filesystem_item_target(&target.library, &target.path, target.kind)
+            .is_none()
+        {
+            return;
+        }
+        self.open_rename_filesystem_dialog(target);
+    }
+
     /// Ask the user to confirm moving `targets` to Trash (change
     /// `filesystem-item-rename-delete`, task 2.3, design D3). Every target is
     /// re-validated through [`App::filesystem_item_target`]; when none is
@@ -194,10 +213,16 @@ impl App {
         let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let result = (reads.rename)(&added_folders, &entry, &new_name);
-            // Increase the change counter after the disk operation and before
-            // the event is sent, so a list read that overlapped the rename
-            // reads again instead of sending stale rows (design D3).
-            reads.note_change();
+            // Increase the affected library counters only when the rename
+            // succeeded and before the event is sent, so a list read that
+            // overlapped the rename reads again instead of sending stale rows
+            // (design D3), while a failed rename disturbs nothing.
+            if let Ok(new_path) = &result {
+                reads.note_change_for_paths(
+                    &added_folders,
+                    &[entry.path.as_path(), new_path.as_path()],
+                );
+            }
             let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemRenamed {
                 generation,
                 target,

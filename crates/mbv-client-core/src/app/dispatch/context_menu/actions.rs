@@ -501,12 +501,12 @@ impl App {
             Some(ContextAction::FindInLibrary(request)) => {
                 self.find_in_library(request);
             }
-            // The Filesystem rename and delete actions (change
-            // `filesystem-item-rename-delete`, task 2.1) are documented no-ops
-            // in the core: the core names no overlay, so the GUI Client opens
-            // the rename dialog and calls `App::request_delete_filesystem_items`
-            // itself (design D4 item 7 of the same change). They pass through
-            // every handler and answer no effect here.
+            Some(ContextAction::FilesystemRename(target)) => {
+                self.request_rename_filesystem_item(target);
+            }
+            Some(ContextAction::FilesystemDelete(targets)) => {
+                self.request_delete_filesystem_items(targets);
+            }
             None
             | Some(
                 ContextAction::Play
@@ -544,9 +544,7 @@ impl App {
                 | ContextAction::HomeEnqueueSelection(_)
                 | ContextAction::ShowVisualizer
                 | ContextAction::ShowMediaArt
-                | ContextAction::HideVisualSlot
-                | ContextAction::FilesystemRename(_)
-                | ContextAction::FilesystemDelete(_),
+                | ContextAction::HideVisualSlot,
             ) => {}
         }
     }

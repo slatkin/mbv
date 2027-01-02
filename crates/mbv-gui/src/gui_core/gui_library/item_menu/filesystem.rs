@@ -1,7 +1,7 @@
-//! The Filesystem row menu entries and action running (change
+//! The Filesystem row menu entries and playback running (change
 //! `filesystem-item-rename-delete`, tasks 4.1-4.3, design D4 items 2-7): the
-//! Folders-view row's entries, the Home row's entries, the shared GUI step
-//! that runs the rename and delete actions, and the destructive-tone flag.
+//! Folders-view row's entries, the Home row's entries, the folder playback
+//! runner, and the destructive-tone flag.
 
 use mbv_queue::FilesystemQueueItem;
 use mbv_ui_model::context_menu::{ContextAction, ContextMenuEntry};
@@ -9,32 +9,7 @@ use mbv_ui_model::filesystem::FilesystemEntryKind;
 
 use super::super::item_actions::GuiLibraryMenuTarget;
 use super::music_entry;
-use crate::gui_core::gui_client_state::GuiClientState;
 use mbv_client_core::App;
-
-/// The shared GUI step for the Filesystem rename and delete actions (change
-/// `filesystem-item-rename-delete`, task 4.1, design D4 item 7): the core's
-/// shared executor names no overlay, so both actions are documented no-ops
-/// there — the GUI opens the rename dialog and calls the delete request
-/// itself. Returns whether the action was one of the two, so the caller's own
-/// match never sees them.
-pub(crate) fn run_filesystem_context_action(
-    app: &mut App,
-    gui: &mut GuiClientState,
-    action: &ContextAction,
-) -> bool {
-    match action {
-        ContextAction::FilesystemRename(target) => {
-            crate::gui_core::gui_client_state::open_rename_filesystem_overlay(gui, target.clone());
-            true
-        }
-        ContextAction::FilesystemDelete(targets) => {
-            app.request_delete_filesystem_items(targets.clone());
-            true
-        }
-        _ => false,
-    }
-}
 
 /// The `MusicLibraryRef` a Filesystem folder row names (change
 /// `filesystem-item-rename-delete`): the row's own member library, so the

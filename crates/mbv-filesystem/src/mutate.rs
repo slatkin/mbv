@@ -8,6 +8,8 @@
 //! a symlink) and ensures a symlink pointing inside a library renames or
 //! trashes the link itself rather than its target.
 
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -32,18 +34,23 @@ pub struct TrashBatchOutcome {
     pub failed: Vec<(PathBuf, FilesystemError)>,
 }
 
-/// Refuse any target that is not strictly inside its own library, or that is
-/// (or contains) any added folder.
-///
-/// `added_folders` is every added Filesystem folder, readable or not. All
-/// refusals are `Err(FilesystemError::OutsideLibrary)`. Canonical paths are
-/// used only for this check.
-pub fn verify_strictly_inside(
-    added_folders: &[PathBuf],
-    entry: &LibraryEntry,
-) -> Result<(), FilesystemError> {
-    let target = &entry.path;
+/// Canonicalize every added folder that exists on disk. An added folder that
+/// does not exist cannot be canonicalized and is skipped, because nothing is
+/// there to move.
+fn canonicalize_added_folders(added_folders: &[PathBuf]) -> Vec<PathBuf> {
+    added_folders
+        .iter()
+        .filter_map(|added| fs::canonicalize(added).ok())
+        .collect()
+}
 
+/// Core containment check using pre-canonicalized `canonical_added` folders
+/// and `canonical_library`, so a batch does not re-canonicalize them per entry.
+fn verify_entry_with_canonical(
+    canonical_added: &[PathBuf],
+    canonical_library: &Path,
+    target: &Path,
+) -> Result<(), FilesystemError> {
     // No `..` component in the row path.
     if target
         .components()
@@ -52,10 +59,6 @@ pub fn verify_strictly_inside(
         return Err(FilesystemError::OutsideLibrary);
     }
 
-    let Ok(canonical_library) = fs::canonicalize(&entry.library) else {
-        return Err(FilesystemError::OutsideLibrary);
-    };
-
     // The canonical parent must be the library or inside it.
     let Some(parent) = target.parent() else {
         return Err(FilesystemError::OutsideLibrary);
@@ -63,7 +66,7 @@ pub fn verify_strictly_inside(
     let Ok(canonical_parent) = fs::canonicalize(parent) else {
         return Err(FilesystemError::OutsideLibrary);
     };
-    if canonical_parent != canonical_library && !canonical_parent.starts_with(&canonical_library) {
+    if canonical_parent != canonical_library && !canonical_parent.starts_with(canonical_library) {
         return Err(FilesystemError::OutsideLibrary);
     }
 
@@ -71,19 +74,16 @@ pub fn verify_strictly_inside(
         Ok(canonical_target) => {
             // The canonical target must be strictly inside its own library.
             if canonical_target == canonical_library
-                || !canonical_target.starts_with(&canonical_library)
+                || !canonical_target.starts_with(canonical_library)
             {
                 return Err(FilesystemError::OutsideLibrary);
             }
-            // No added folder may be the target or inside it. An added folder
-            // that does not exist cannot be canonicalized and is skipped.
-            for added in added_folders {
-                let Ok(canonical_added) = fs::canonicalize(added) else {
-                    continue;
-                };
-                if canonical_added.starts_with(&canonical_target) {
-                    return Err(FilesystemError::OutsideLibrary);
-                }
+            // No added folder may be the target or inside it.
+            if canonical_added
+                .iter()
+                .any(|added| added.starts_with(&canonical_target))
+            {
+                return Err(FilesystemError::OutsideLibrary);
             }
             Ok(())
         }
@@ -100,6 +100,23 @@ pub fn verify_strictly_inside(
         }
         Err(_) => Err(FilesystemError::OutsideLibrary),
     }
+}
+
+/// Refuse any target that is not strictly inside its own library, or that is
+/// (or contains) any added folder.
+///
+/// `added_folders` is every added Filesystem folder, readable or not. All
+/// refusals are `Err(FilesystemError::OutsideLibrary)`. Canonical paths are
+/// used only for this check.
+pub fn verify_strictly_inside(
+    added_folders: &[PathBuf],
+    entry: &LibraryEntry,
+) -> Result<(), FilesystemError> {
+    let Ok(canonical_library) = fs::canonicalize(&entry.library) else {
+        return Err(FilesystemError::OutsideLibrary);
+    };
+    let canonical_added = canonicalize_added_folders(added_folders);
+    verify_entry_with_canonical(&canonical_added, &canonical_library, &entry.path)
 }
 
 /// Whether a proposed rename name is invalid: blank, holding a path
@@ -201,9 +218,21 @@ pub fn trash_entries_with(
     entries: &[LibraryEntry],
     mut delete_fn: impl FnMut(&Path) -> Result<(), FilesystemError>,
 ) -> Result<TrashBatchOutcome, FilesystemError> {
-    // Validate every target up front so the batch is atomic.
+    // Canonicalize added folders and each distinct library root once for the
+    // whole batch, then validate every target up front so the batch is atomic.
+    let canonical_added = canonicalize_added_folders(added_folders);
+    let mut canonical_libraries: HashMap<&Path, PathBuf> = HashMap::new();
     for entry in entries {
-        verify_strictly_inside(added_folders, entry)?;
+        let canonical_library = match canonical_libraries.entry(entry.library.as_path()) {
+            Entry::Occupied(existing) => existing.into_mut().as_path(),
+            Entry::Vacant(slot) => {
+                let Ok(resolved) = fs::canonicalize(&entry.library) else {
+                    return Err(FilesystemError::OutsideLibrary);
+                };
+                slot.insert(resolved).as_path()
+            }
+        };
+        verify_entry_with_canonical(&canonical_added, canonical_library, &entry.path)?;
     }
 
     let mut outcome = TrashBatchOutcome {

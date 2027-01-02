@@ -112,10 +112,17 @@ impl App {
         let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             let result = (reads.trash)(&added_folders, &entries);
-            // Increase the change counter after the disk operation and before
-            // the event is sent, so a list read that overlapped the Trash move
-            // reads again instead of sending stale rows (design D3).
-            reads.note_change();
+            // Increase the affected library counters only when at least one
+            // item moved to Trash and before the event is sent, so a list read
+            // that overlapped the move reads again instead of sending stale
+            // rows (design D3), while a failed batch disturbs nothing.
+            if let Ok(outcome) = &result
+                && !outcome.trashed.is_empty()
+            {
+                let trashed: Vec<&std::path::Path> =
+                    outcome.trashed.iter().map(PathBuf::as_path).collect();
+                reads.note_change_for_paths(&added_folders, &trashed);
+            }
             let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemDeleted {
                 generation,
                 targets,

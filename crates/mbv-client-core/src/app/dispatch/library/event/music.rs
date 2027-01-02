@@ -287,8 +287,10 @@ impl App {
         match result {
             Ok(new_path) => {
                 let old_path = PathBuf::from(&target.path);
-                let libraries =
-                    self.apply_filesystem_mutation_d6(&old_path, Some((&new_path, target.kind)));
+                let libraries = self.apply_filesystem_mutation_d6_batch(
+                    std::slice::from_ref(&old_path),
+                    Some((&new_path, target.kind)),
+                );
                 self.pending_filesystem_mutation_notices
                     .push(FilesystemMutationNotice {
                         libraries,
@@ -338,12 +340,7 @@ impl App {
         match result {
             Ok(outcome) => {
                 if !outcome.trashed.is_empty() {
-                    let mut libraries: Vec<String> = Vec::new();
-                    for path in &outcome.trashed {
-                        libraries.extend(self.apply_filesystem_mutation_d6(path, None));
-                    }
-                    let mut seen = std::collections::HashSet::new();
-                    libraries.retain(|library| seen.insert(library.clone()));
+                    let libraries = self.apply_filesystem_mutation_d6_batch(&outcome.trashed, None);
                     self.pending_filesystem_mutation_notices
                         .push(FilesystemMutationNotice {
                             libraries,
@@ -396,15 +393,16 @@ impl App {
         }
     }
 
-    /// Run the D6 cache invalidation and refresh for one changed path (change
-    /// `filesystem-item-rename-delete`, task 2.3, design D6), for every
-    /// readable library that contains it, not only the one whose list showed
-    /// it. `rename` carries the new path and the target kind when the mutation
-    /// was a rename. Answers the ids of the readable libraries that contain
-    /// the changed path, for the mutation notice.
-    fn apply_filesystem_mutation_d6(
+    /// Run the D6 cache invalidation and refresh once per readable library
+    /// across the whole `changed_paths` batch (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D6), so a multi-item
+    /// Trash scans each cache map once per library instead of once per path.
+    /// `rename` carries the new path and the target kind when the mutation was
+    /// a single-item rename. Answers the ids of the readable libraries that
+    /// contain at least one changed path, for the mutation notice.
+    fn apply_filesystem_mutation_d6_batch(
         &mut self,
-        changed_path: &Path,
+        changed_paths: &[PathBuf],
         rename: Option<(&Path, FilesystemEntryKind)>,
     ) -> Vec<String> {
         let mut libraries = Vec::new();
@@ -412,58 +410,68 @@ impl App {
             let Some(library) = self.filesystem_music_library_ref(index) else {
                 continue;
             };
-            if !changed_path.starts_with(Path::new(&library.library_id)) {
+            let root = Path::new(&library.library_id);
+            let matching: Vec<&Path> = changed_paths
+                .iter()
+                .map(PathBuf::as_path)
+                .filter(|path| path.starts_with(root))
+                .collect();
+            if matching.is_empty() {
                 continue;
             }
             libraries.push(library.library_id.clone());
-            self.apply_filesystem_d6_for_library(&library, changed_path, rename);
+            self.apply_filesystem_d6_for_library(&library, &matching, rename);
         }
         libraries
     }
 
-    /// The D6 steps for one changed path in one readable library (change
-    /// `filesystem-item-rename-delete`, task 2.3, design D6). The held rows
-    /// stay painted until each reread lands.
+    /// The D6 steps for one batch of changed paths in one readable library
+    /// (change `filesystem-item-rename-delete`, task 2.3, design D6). The held
+    /// rows stay painted until each reread lands.
     fn apply_filesystem_d6_for_library(
         &mut self,
         library: &MusicLibraryRef,
-        changed_path: &Path,
+        changed_paths: &[&Path],
         rename: Option<(&Path, FilesystemEntryKind)>,
     ) {
-        // Collect the loaded folder listings under the changed path before
-        // forgetting them, so a rename can fetch their new paths.
-        let loaded_under_changed: Vec<String> =
-            self.filesystem_music.loaded_folder_dirs_under(changed_path);
+        // Collect the loaded folder listings under a renamed path before
+        // forgetting them, so the rename can fetch their new paths.
+        let loaded_under_renamed: Vec<String> = match (rename, changed_paths.first()) {
+            (Some(_), Some(old_path)) => self.filesystem_music.loaded_folder_dirs_under(old_path),
+            _ => Vec::new(),
+        };
 
-        // Step 1: Forget what is gone, at or under the changed path and the
-        // new path of a rename.
-        let covers = self.filesystem_music.forget_at_or_under(changed_path);
-        self.drop_filesystem_cover_images(&covers);
+        let mut forget_paths: Vec<&Path> = changed_paths.to_vec();
         if let Some((new_path, _)) = rename {
-            let covers = self.filesystem_music.forget_at_or_under(new_path);
-            self.drop_filesystem_cover_images(&covers);
+            forget_paths.push(new_path);
         }
+
+        // Step 1: Forget what is gone, at or under every changed path and the
+        // new path of a rename, in one pass across the cache maps.
+        let covers = self.filesystem_music.forget_at_or_under_many(&forget_paths);
+        self.drop_filesystem_cover_images(&covers);
 
         // Step 2: Reread each cached album that is an ancestor of a changed
         // path. Every other track list stays as it is.
         for album in self
             .filesystem_music
-            .cached_album_ancestors_of(changed_path)
+            .cached_album_ancestors_of_many(&forget_paths)
         {
             self.music_refetch_album_tracks(library, &album);
         }
-        if let Some((new_path, _)) = rename {
-            for album in self.filesystem_music.cached_album_ancestors_of(new_path) {
-                self.music_refetch_album_tracks(library, &album);
+
+        // Step 3: Level fill for each unique affected level, plus the renamed
+        // group's new path. Every other level stays Filled.
+        let mut levels: Vec<String> = Vec::new();
+        let mut seen_levels: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for path in changed_paths {
+            if let Some(level) = self.filesystem_affected_level(library, path)
+                && seen_levels.insert(level.clone())
+            {
+                levels.push(level);
             }
         }
-
-        // Step 3: Level fill for the affected level, or the renamed group's
-        // new path. Every other level stays Filled.
-        let affected_level = self.filesystem_affected_level(library, changed_path);
-        if let Some(level) = &affected_level {
-            self.refresh_one_filesystem_level(library, level);
-        }
+        let mut refresh_levels = levels.clone();
         if let Some((new_path, kind)) = rename {
             let new_level = match kind {
                 // A renamed folder is a group folder in the group shape, so
@@ -473,10 +481,13 @@ impl App {
                 FilesystemEntryKind::File => self.filesystem_affected_level(library, new_path),
             };
             if let Some(level) = new_level
-                && affected_level.as_deref() != Some(level.as_str())
+                && seen_levels.insert(level.clone())
             {
-                self.refresh_one_filesystem_level(library, &level);
+                refresh_levels.push(level);
             }
+        }
+        for level in &refresh_levels {
+            self.refresh_one_filesystem_level(library, level);
         }
 
         // Step 4: Groups refetch in the group shape, which keeps the held
@@ -485,39 +496,45 @@ impl App {
             self.music_refetch_groups(library);
         }
 
-        // Step 5: Folder listings. Refetch the loaded listing of the changed
-        // path's parent folder and every loaded listing at or under the
-        // affected level.
-        if let Some(parent) = changed_path.parent() {
-            let parent_str = parent.to_string_lossy().into_owned();
-            if self.filesystem_music.folder_listing(&parent_str).is_some() {
-                self.refetch_filesystem_folder_entries(library, &parent_str);
+        // Step 5: Folder listings. Refetch each unique loaded parent folder of
+        // a changed path and every loaded listing at or under each affected
+        // level.
+        let mut dirs_to_refetch: std::collections::HashSet<String> =
+            std::collections::HashSet::new();
+        for path in changed_paths {
+            if let Some(parent) = path.parent() {
+                let parent_str = parent.to_string_lossy().into_owned();
+                if self.filesystem_music.folder_listing(&parent_str).is_some() {
+                    dirs_to_refetch.insert(parent_str);
+                }
             }
         }
-        if let Some(level) = &affected_level {
+        for level in &levels {
             for dir in self
                 .filesystem_music
                 .loaded_folder_dirs_under(Path::new(level))
             {
-                self.refetch_filesystem_folder_entries(library, &dir);
+                dirs_to_refetch.insert(dir);
             }
         }
         // For a renamed folder, also fetch the new path of each listing that
         // was loaded under the old one, so open folders stay filled.
-        if let Some((new_path, _)) = rename {
-            for dir in &loaded_under_changed {
-                if let Ok(relative) = Path::new(dir).strip_prefix(changed_path) {
+        if let (Some((new_path, _)), Some(old_path)) = (rename, changed_paths.first()) {
+            for dir in &loaded_under_renamed {
+                if let Ok(relative) = Path::new(dir).strip_prefix(old_path) {
                     let new_dir = new_path.join(relative);
-                    let new_dir_str = new_dir.to_string_lossy().into_owned();
-                    self.refetch_filesystem_folder_entries(library, &new_dir_str);
+                    dirs_to_refetch.insert(new_dir.to_string_lossy().into_owned());
                 }
             }
             if let Some(parent) = new_path.parent() {
                 let parent_str = parent.to_string_lossy().into_owned();
                 if self.filesystem_music.folder_listing(&parent_str).is_some() {
-                    self.refetch_filesystem_folder_entries(library, &parent_str);
+                    dirs_to_refetch.insert(parent_str);
                 }
             }
+        }
+        for dir in dirs_to_refetch {
+            self.refetch_filesystem_folder_entries(library, &dir);
         }
     }
 

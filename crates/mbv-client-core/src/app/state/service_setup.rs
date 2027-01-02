@@ -346,14 +346,21 @@ pub(in crate::app) struct FilesystemMusicReads {
     /// to move; it answers the per-path outcome (change
     /// `filesystem-item-rename-delete`, task 2.2).
     pub(in crate::app) trash: FilesystemTrashFn,
-    /// The change counter (change `filesystem-item-rename-delete`, task 2.3,
-    /// design D3): a rename or Trash worker locks and increases it after its
-    /// disk operation, and every list read worker uses [`Self::read_fresh`] to
-    /// send only rows read while the counter held still, so a read that
-    /// overlapped a mutation never paints stale rows. Clones share the one
-    /// counter through the `Arc`.
-    pub(in crate::app) change_counter: std::sync::Arc<std::sync::Mutex<u64>>,
+    /// Per-library change counters (change `filesystem-item-rename-delete`,
+    /// task 2.3, design D3): a rename or Trash worker locks and increases the
+    /// counter of each added folder containing a changed path after a disk
+    /// mutation succeeds, and every list read worker uses [`Self::read_fresh`]
+    /// to send only rows read while its library's counter held still, so a
+    /// read that overlapped a mutation in that library never paints stale rows
+    /// while reads of other libraries proceed undisturbed. Clones share the
+    /// counters through the `Arc`.
+    pub(in crate::app) change_counters:
+        std::sync::Arc<std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, u64>>>,
 }
+
+/// Maximum attempts [`FilesystemMusicReads::read_fresh`] makes when mutations
+/// keep overlapping a read, so a sustained storm cannot spin a worker thread.
+const MAX_FRESH_READ_ATTEMPTS: usize = 8;
 
 impl FilesystemMusicReads {
     /// The reads a real disk answers: the `mbv_filesystem` folder mapping.
@@ -368,7 +375,9 @@ impl FilesystemMusicReads {
             folder_tracks: std::sync::Arc::new(mbv_filesystem::folder_tracks),
             rename: std::sync::Arc::new(mbv_filesystem::rename_entry),
             trash: std::sync::Arc::new(mbv_filesystem::trash_entries),
-            change_counter: std::sync::Arc::new(std::sync::Mutex::new(0)),
+            change_counters: std::sync::Arc::new(std::sync::Mutex::new(
+                std::collections::HashMap::new(),
+            )),
         }
     }
 
@@ -396,48 +405,76 @@ impl FilesystemMusicReads {
                     failed: Vec::new(),
                 })
             }),
-            change_counter: std::sync::Arc::new(std::sync::Mutex::new(0)),
+            change_counters: std::sync::Arc::new(std::sync::Mutex::new(
+                std::collections::HashMap::new(),
+            )),
         }
     }
 
-    /// Run one Filesystem list read under the change counter (change
-    /// `filesystem-item-rename-delete`, task 2.3, design D3): note the
+    /// Run one Filesystem list read under `library_root`'s change counter
+    /// (change `filesystem-item-rename-delete`, task 2.3, design D3): note the
     /// counter, read the disk without holding the lock, then lock the counter
     /// again. When it is unchanged, send the result while the lock is held, so
     /// a mutation cannot land between the check and the send; when it changed,
-    /// a rename or Trash ran during the read, so the rows are stale and the
-    /// read runs again. Play and enqueue reads do not use this helper.
+    /// a rename or Trash ran in this library during the read, so the rows are
+    /// stale and the read runs again (up to [`MAX_FRESH_READ_ATTEMPTS`]). Play
+    /// and enqueue reads do not use this helper.
     ///
     /// # Panics
     ///
     /// Panics when the counter lock is poisoned, as every core reader of a
     /// configuration lock already does.
-    pub(in crate::app) fn read_fresh<T>(&self, read: impl Fn() -> T, send: impl FnOnce(T)) {
-        loop {
-            let noted = *self.change_counter.lock().unwrap();
+    pub(in crate::app) fn read_fresh<T>(
+        &self,
+        library_root: &std::path::Path,
+        read: impl Fn() -> T,
+        send: impl FnOnce(T),
+    ) {
+        for attempt in 0..MAX_FRESH_READ_ATTEMPTS {
+            let noted = self
+                .change_counters
+                .lock()
+                .unwrap()
+                .get(library_root)
+                .copied()
+                .unwrap_or(0);
             let result = read();
-            let counter = self.change_counter.lock().unwrap();
-            if *counter == noted {
+            let counters = self.change_counters.lock().unwrap();
+            let current = counters.get(library_root).copied().unwrap_or(0);
+            if current == noted || attempt + 1 == MAX_FRESH_READ_ATTEMPTS {
                 send(result);
                 return;
             }
-            drop(counter);
+            drop(counters);
         }
     }
 
-    /// Lock and increase the change counter after a disk mutation and before
+    /// Lock and increase the change counter of every added folder containing
+    /// any path in `changed_paths` after a successful disk mutation and before
     /// the mutation's own event is sent (change
     /// `filesystem-item-rename-delete`, task 2.3, design D3), so every list
-    /// read that overlapped the mutation reads again instead of sending stale
-    /// rows.
+    /// read that overlapped the mutation in an affected library reads again
+    /// while reads of unrelated libraries are undisturbed.
     ///
     /// # Panics
     ///
     /// Panics when the counter lock is poisoned, as every core reader of a
     /// configuration lock already does.
-    pub(in crate::app) fn note_change(&self) {
-        let mut counter = self.change_counter.lock().unwrap();
-        *counter += 1;
+    pub(in crate::app) fn note_change_for_paths(
+        &self,
+        added_folders: &[std::path::PathBuf],
+        changed_paths: &[&std::path::Path],
+    ) {
+        if changed_paths.is_empty() {
+            return;
+        }
+        let mut counters = self.change_counters.lock().unwrap();
+        for folder in added_folders {
+            if changed_paths.iter().any(|path| path.starts_with(folder)) {
+                let entry = counters.entry(folder.clone()).or_insert(0);
+                *entry += 1;
+            }
+        }
     }
 }
 

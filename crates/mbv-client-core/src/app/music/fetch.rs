@@ -488,6 +488,7 @@ impl App {
         let group_id = group.to_owned();
         std::thread::spawn(move || {
             reads.read_fresh(
+                &root,
                 || {
                     filesystem::music_albums(&reads, &root, &dir)
                         .map_err(MusicFetchError::Filesystem)
@@ -533,6 +534,7 @@ impl App {
         std::thread::spawn(move || {
             let root = PathBuf::from(&library.library_id);
             reads.read_fresh(
+                &root,
                 || filesystem::music_groups(&reads, &root, &levels),
                 |result| {
                     let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemGroupsFetched {
@@ -595,6 +597,7 @@ impl App {
         std::thread::spawn(move || {
             let send_album_id = album_id.clone();
             reads.read_fresh(
+                &root,
                 || filesystem::album_tracks(&reads, &root, &album_id),
                 |result| {
                     let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemAlbumTracksFetched {
@@ -646,6 +649,7 @@ impl App {
         let tx = self.inbox.library_sender();
         std::thread::spawn(move || {
             reads.read_fresh(
+                &root,
                 || filesystem::folder_entries(&reads, &root, &dir_path),
                 |result| {
                     let _ = tx.send(LibEvent::Music(

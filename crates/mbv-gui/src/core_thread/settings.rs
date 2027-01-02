@@ -115,11 +115,15 @@ impl CoreThread {
                         log_undelivered(&request);
                     }
                 },
-                // The confirmation and the daemon-lost dialog present as the
-                // canvas's own blocking overlays, and their dismissals clear
-                // them; the GUI mounts no TUI modal component for either.
+                // The confirmation, the rename dialog, and the daemon-lost
+                // dialog present as the canvas's own blocking overlays, and
+                // their dismissals clear them; the GUI mounts no TUI modal
+                // component for any of them.
                 OverlayRequest::Confirm(modal) => {
                     self.core.present_gui_confirm(modal.clone());
+                }
+                OverlayRequest::RenameFilesystem(target) => {
+                    self.core.open_gui_rename_filesystem(target.clone());
                 }
                 OverlayRequest::DaemonLost(modal) => {
                     self.core.present_gui_daemon_lost(modal.clone());

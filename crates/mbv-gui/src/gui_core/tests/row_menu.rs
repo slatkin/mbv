@@ -143,8 +143,8 @@ fn a_local_filesystem_track_offers_rename_and_delete_file() {
     );
 }
 
-/// Contract (task 4.3, design D4 item 4): executing "Rename file" opens the
-/// window-modal rename dialog over the track's target.
+/// Contract (task 4.3, design D4 item 4): executing "Rename file" raises the
+/// rename overlay request over the track's target.
 #[test]
 fn rename_file_opens_the_rename_dialog() {
     let mut app = fs_queue_menu_app(None, "Jazz/blue-in-green.flac");
@@ -158,15 +158,16 @@ fn rename_file_opens_the_rename_dialog() {
         core.open_gui_row_menu(&[row]);
         // "Rename file" is at index 4 in the menu above.
         core.select_gui_row_menu_entry(4);
-        assert!(
-            matches!(
-                core.gui.overlay,
-                Some(crate::gui_core::gui_client_state::GuiOverlay::RenameFilesystem { .. })
-            ),
-            "Rename file opens the rename dialog, got {:?}",
-            core.gui.overlay
-        );
     });
+
+    let pending = app.take_pending_overlay_for_test();
+    assert!(
+        matches!(
+            pending,
+            Some(mbv_ui_model::overlay::OverlayRequest::RenameFilesystem(_))
+        ),
+        "Rename file raises the rename dialog, got {pending:?}"
+    );
 }
 
 /// Contract (task 4.3, design D4 item 4): executing "Delete file" raises the

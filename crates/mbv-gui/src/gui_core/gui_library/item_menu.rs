@@ -31,7 +31,6 @@ mod filesystem;
 mod search;
 mod selection;
 
-pub(crate) use self::filesystem::run_filesystem_context_action;
 use self::filesystem::{
     filesystem_folder_entries, filesystem_home_entries, is_destructive_entry,
     run_filesystem_folder_playback,
@@ -334,14 +333,6 @@ fn run_single_menu_entry(
     target: &GuiLibraryMenuTarget,
     action: Option<ContextAction>,
 ) {
-    // The shared GUI step of design D4 item 7 runs before the match: the
-    // Filesystem rename and delete actions name no library row, so the
-    // match below would drop them silently.
-    if let Some(action) = action.as_ref()
-        && run_filesystem_context_action(app, gui, action)
-    {
-        return;
-    }
     match (action, target) {
         (Some(ContextAction::Play), GuiLibraryMenuTarget::Library { lib_idx, item }) => {
             super::item_actions::play_library_item(app, gui, *lib_idx, item.clone());
@@ -369,29 +360,25 @@ fn run_single_menu_entry(
         // play and enqueue paths (change `filesystem-item-rename-delete`,
         // task 4.1, design D4 item 7): the row's own member library decides
         // the fetch, never the tab the window shows last.
-        (Some(action), GuiLibraryMenuTarget::FilesystemFolder { .. }) => {
+        (
+            Some(
+                action @ (ContextAction::Play
+                | ContextAction::ShuffleMusicRow
+                | ContextAction::Enqueue),
+            ),
+            GuiLibraryMenuTarget::FilesystemFolder { .. },
+        ) => {
             run_filesystem_folder_playback(app, &action, target);
         }
         // A Filesystem Home row plays and enqueues through the Home paths
         // (change `filesystem-item-rename-delete`, task 4.3, design D4 item
-        // 5); its Rename and Delete ran in the shared step above.
+        // 5).
         (Some(ContextAction::Play), GuiLibraryMenuTarget::FilesystemHome(track)) => {
             app.home_play_target(QueueItem::Filesystem(Box::new(track.clone())), false);
         }
         (Some(ContextAction::Enqueue), GuiLibraryMenuTarget::FilesystemHome(track)) => {
             app.home_enqueue_target(QueueItem::Filesystem(Box::new(track.clone())), false, None);
         }
-        // A Music row, a Filesystem Folders-view row, and a Filesystem Home
-        // row offer no other entry: a Music row carries no played state, no
-        // favourite flag, and no folder of its own; a Filesystem row's rename
-        // and delete actions ran in the shared step above. The shared
-        // executor's remaining actions change nothing for any of them.
-        (
-            _,
-            GuiLibraryMenuTarget::Music { .. }
-            | GuiLibraryMenuTarget::FilesystemFolder { .. }
-            | GuiLibraryMenuTarget::FilesystemHome(_),
-        ) => {}
         // A music artist row's Play All, Shuffle, and Enqueue fetch the
         // artist's tracks through `get_artist_audio_tracks` (emby-favourites
         // design D8), so no path sends `ParentId=<artist id>`: the row menu's

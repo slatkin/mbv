@@ -8,38 +8,29 @@ use mbv_client_core::dispatch::notify::ToastSeverity;
 use mbv_ui_model::filesystem::FilesystemItemTarget;
 
 use super::overlay::GuiOverlay;
-use super::state::GuiClientState;
 use crate::gui_core::GuiCore;
 
-/// Open the window-modal rename dialog over `target` on the GUI Client state
-/// (design D5). The open replaces any open non-modal overlay — the row menu a
-/// Rename entry was chosen from above all — and a modal keeps its slot: the
-/// daemon-lost dialog blocks every other input until a choice runs, and the
-/// shared confirmation holds an action that a silent replace would drop
-/// unanswered, so neither yields to the rename. Each open mints a fresh
-/// `request_id`, which the dialog's commit and cancel answers name, so an
-/// answer a closed dialog sent late drops against a later dialog instead of
-/// renaming its target.
-pub(crate) fn open_rename_filesystem_overlay(
-    gui: &mut GuiClientState,
-    target: FilesystemItemTarget,
-) {
-    if matches!(
-        gui.overlay,
-        Some(GuiOverlay::DaemonLost(_) | GuiOverlay::Confirm(_))
-    ) {
-        return;
-    }
-    gui.rename_nonce = gui.rename_nonce.saturating_add(1);
-    let request_id = gui.rename_nonce;
-    gui.overlay = Some(GuiOverlay::RenameFilesystem { request_id, target });
-}
-
 impl GuiCore {
-    /// Open the window-modal rename dialog over `target`; see
-    /// [`open_rename_filesystem_overlay`] for the open's rules.
+    /// Open the window-modal rename dialog over `target` on the GUI Client
+    /// state (design D5): the GUI drain's answer to
+    /// `OverlayRequest::RenameFilesystem`. The open replaces any open
+    /// non-modal overlay — the row menu a Rename entry was chosen from above
+    /// all — and a modal keeps its slot: the daemon-lost dialog blocks every
+    /// other input until a choice runs, and the shared confirmation holds an
+    /// action that a silent replace would drop unanswered, so neither yields
+    /// to the rename. Each open mints a fresh `request_id`, which the
+    /// dialog's commit and cancel answers name, so an answer a closed dialog
+    /// sent late drops against a later dialog instead of renaming its target.
     pub fn open_gui_rename_filesystem(&mut self, target: FilesystemItemTarget) {
-        open_rename_filesystem_overlay(&mut self.gui, target);
+        if matches!(
+            self.gui.overlay,
+            Some(GuiOverlay::DaemonLost(_) | GuiOverlay::Confirm(_))
+        ) {
+            return;
+        }
+        self.gui.rename_nonce = self.gui.rename_nonce.saturating_add(1);
+        let request_id = self.gui.rename_nonce;
+        self.gui.overlay = Some(GuiOverlay::RenameFilesystem { request_id, target });
     }
 
     /// The rename dialog's commit answer (`CoreInput::CommitFilesystemRename`,

@@ -12,7 +12,6 @@ use super::filesystem_common::{
 };
 use super::*;
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiPressMode};
-use crate::gui_core::gui_client_state::GuiOverlay;
 use crate::gui_core::gui_library::filesystem_folders::{
     FilesystemFolderPick, folder_row_key, track_row_key,
 };
@@ -211,10 +210,13 @@ fn rename_from_a_tree_row_opens_the_rename_dialog() {
         },
     );
 
-    let overlay = with_stub_gui(&mut app, |core| core.gui.overlay.clone());
+    let pending = app.take_pending_overlay_for_test();
     assert!(
-        matches!(overlay, Some(GuiOverlay::RenameFilesystem { .. })),
-        "Rename opens the rename dialog, got {overlay:?}"
+        matches!(
+            pending,
+            Some(mbv_ui_model::overlay::OverlayRequest::RenameFilesystem(_))
+        ),
+        "Rename raises the rename dialog, got {pending:?}"
     );
 }
 
@@ -281,10 +283,13 @@ fn rename_from_the_hero_opens_the_rename_dialog() {
         .expect("the Hero menu entry resolves");
     apply_gui_library_command(&mut app, command);
 
-    let overlay = with_stub_gui(&mut app, |core| core.gui.overlay.clone());
+    let pending = app.take_pending_overlay_for_test();
     assert!(
-        matches!(overlay, Some(GuiOverlay::RenameFilesystem { .. })),
-        "Rename from the Hero opens the rename dialog, got {overlay:?}"
+        matches!(
+            pending,
+            Some(mbv_ui_model::overlay::OverlayRequest::RenameFilesystem(_))
+        ),
+        "Rename from the Hero raises the rename dialog, got {pending:?}"
     );
 }
 

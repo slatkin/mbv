@@ -341,16 +341,20 @@ impl FilesystemMusic {
             .collect()
     }
 
-    /// Forget every cached entry keyed at or under `path` (change
-    /// `filesystem-item-rename-delete`, task 2.3, design D6): the album track
-    /// lists, track counts, covers, folder listings, and failure marks of the
-    /// paths a rename or Trash move removed. Answers the removed covers so the
-    /// caller evicts the image entries they name. The in-flight marks stay: a
-    /// read already running lands fresh rows under the change counter.
-    pub(in crate::app) fn forget_at_or_under(
+    /// Forget every cached entry keyed at or under any path in `paths`
+    /// (change `filesystem-item-rename-delete`, task 2.3, design D6): the
+    /// album track lists, track counts, covers, folder listings, and failure
+    /// marks of the paths a rename or Trash move removed. Scans each map once
+    /// across the whole batch. Answers the removed covers so the caller evicts
+    /// the image entries they name. The in-flight marks stay: a read already
+    /// running lands fresh rows under the change counter.
+    pub(in crate::app) fn forget_at_or_under_many(
         &mut self,
-        path: &std::path::Path,
+        paths: &[&std::path::Path],
     ) -> Vec<mbv_filesystem::Cover> {
+        if paths.is_empty() {
+            return Vec::new();
+        }
         let keyed: Vec<String> = self
             .albums
             .keys()
@@ -359,7 +363,10 @@ impl FilesystemMusic {
             .chain(self.folder_listings.keys())
             .chain(self.failed.iter())
             .chain(self.folder_failed.iter())
-            .filter(|key| std::path::Path::new(key).starts_with(path))
+            .filter(|key| {
+                let key_path = std::path::Path::new(key);
+                paths.iter().any(|path| key_path.starts_with(path))
+            })
             .cloned()
             .collect();
         let mut removed_covers = Vec::new();
@@ -376,19 +383,27 @@ impl FilesystemMusic {
         removed_covers
     }
 
-    /// Every cached album folder path that is an ancestor of `path` (change
-    /// `filesystem-item-rename-delete`, task 2.3, design D6): the albums whose
-    /// own folder contains the changed path, so their track lists a rename or
-    /// Trash move inside them invalidates. The changed path itself is not an
-    /// ancestor of itself; a cached album at the changed path was already
-    /// forgotten by [`Self::forget_at_or_under`].
+    /// Every cached album folder path that is an ancestor of at least one path
+    /// in `paths` (change `filesystem-item-rename-delete`, task 2.3, design
+    /// D6): the albums whose own folder contains a changed path, so their
+    /// track lists a rename or Trash move inside them invalidates. A changed
+    /// path itself is not an ancestor of itself; a cached album at a changed
+    /// path was already forgotten by [`Self::forget_at_or_under_many`].
     #[must_use]
-    pub(in crate::app) fn cached_album_ancestors_of(&self, path: &std::path::Path) -> Vec<String> {
+    pub(in crate::app) fn cached_album_ancestors_of_many(
+        &self,
+        paths: &[&std::path::Path],
+    ) -> Vec<String> {
+        if paths.is_empty() {
+            return Vec::new();
+        }
         self.albums
             .keys()
             .filter(|album| {
                 let album_path = std::path::Path::new(album);
-                album_path != path && path.starts_with(album_path)
+                paths
+                    .iter()
+                    .any(|path| album_path != *path && path.starts_with(album_path))
             })
             .cloned()
             .collect()

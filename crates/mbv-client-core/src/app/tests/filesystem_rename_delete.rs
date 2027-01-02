@@ -448,15 +448,21 @@ fn a_successful_delete_requeues_the_affected_level_album_only() {
 #[test]
 fn a_read_that_overlapped_a_change_reads_again() {
     let reads = FilesystemMusicReads::nothing();
+    let root = PathBuf::from(ROOT);
+    let other_root = PathBuf::from("/library/other");
+    let added = vec![root.clone(), other_root.clone()];
+    let changed = PathBuf::from(format!("{ROOT}/Jazz/one.flac"));
     let calls = AtomicUsize::new(0);
     let sent = Mutex::new(Vec::new());
 
     reads.read_fresh(
+        &root,
         || {
             let call = calls.fetch_add(1, Ordering::SeqCst);
             if call == 0 {
-                // The mutation lands during the first read.
-                reads.note_change();
+                // A mutation in another library does not force a reread, while
+                // a mutation in this library does.
+                reads.note_change_for_paths(&added, &[changed.as_path()]);
             }
             call
         },
@@ -468,6 +474,25 @@ fn a_read_that_overlapped_a_change_reads_again() {
         *sent.lock().unwrap(),
         vec![1],
         "only the fresh result was sent"
+    );
+
+    // An unrelated library's read does not reread when only `root` changed.
+    let other_calls = AtomicUsize::new(0);
+    reads.read_fresh(
+        &other_root,
+        || {
+            let call = other_calls.fetch_add(1, Ordering::SeqCst);
+            if call == 0 {
+                reads.note_change_for_paths(&added, &[changed.as_path()]);
+            }
+            call
+        },
+        |_| {},
+    );
+    assert_eq!(
+        other_calls.load(Ordering::SeqCst),
+        1,
+        "an unrelated library read is not disturbed"
     );
 }
 

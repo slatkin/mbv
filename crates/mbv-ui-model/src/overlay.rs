@@ -2,6 +2,7 @@ use crate::confirm::ConfirmModal;
 use crate::context_menu::{ContextMenu, MultiSelectKind};
 use crate::daemon_lost::DaemonLostModal;
 use crate::feed::SavePlaylistDialog;
+use crate::filesystem::FilesystemItemTarget;
 
 /// Which sidebar overlay a shell handoff targets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +21,7 @@ pub enum OverlayRequest {
     DismissSidebar(SidebarId),
     ToggleSidebar(SidebarId),
     Confirm(ConfirmModal),
+    RenameFilesystem(FilesystemItemTarget),
     DaemonLost(DaemonLostModal),
     SavePlaylist(SavePlaylistDialog),
     ContextMenu(ContextMenu),

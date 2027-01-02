@@ -9,7 +9,6 @@
 use super::filesystem_common::{ROOT, SUBFOLDER, TRACK, app_with_filesystem_tree, dest, track};
 use super::*;
 use crate::bridge::frame::list::GuiRowKey;
-use crate::gui_core::gui_client_state::GuiOverlay;
 use crate::gui_core::gui_library::filesystem_folders::{
     FilesystemFolderPick, folder_row_key, track_row_key,
 };
@@ -92,7 +91,7 @@ fn a_local_filesystem_home_row_offers_play_enqueue_rename_and_delete() {
 }
 
 /// Contract (task 4.3, design D4 item 5): choosing Rename from a Filesystem
-/// Home row's menu opens the window-modal rename dialog.
+/// Home row's menu raises the rename overlay request.
 #[test]
 fn rename_from_a_home_row_opens_the_rename_dialog() {
     let mut app = app_with_filesystem_home_row();
@@ -106,12 +105,16 @@ fn rename_from_a_home_row_opens_the_rename_dialog() {
             row: GuiLibraryMenuRow::Home(row),
             index: 2,
         });
-        assert!(
-            matches!(core.gui.overlay, Some(GuiOverlay::RenameFilesystem { .. })),
-            "Rename opens the rename dialog, got {:?}",
-            core.gui.overlay
-        );
     });
+
+    let pending = app.take_pending_overlay_for_test();
+    assert!(
+        matches!(
+            pending,
+            Some(mbv_ui_model::overlay::OverlayRequest::RenameFilesystem(_))
+        ),
+        "Rename raises the rename dialog, got {pending:?}"
+    );
 }
 
 /// Contract (task 4.3, design D4 item 5): choosing Delete from a Filesystem
