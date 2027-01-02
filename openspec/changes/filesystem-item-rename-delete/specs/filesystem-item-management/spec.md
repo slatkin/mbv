@@ -10,7 +10,7 @@ off-frame execution, post-operation library refresh, and error reporting.
 
 ### Requirement: Disk mutations stay strictly inside an enabled added Filesystem folder
 Filesystem rename and delete SHALL act only while the Filesystem Service is enabled, and only on a
-target that resolves strictly inside an added readable library folder. They SHALL refuse a target
+target that resolves strictly inside the added readable library folder whose list shows it. They SHALL refuse a target
 that is or contains any added library folder, or that leaves its library through relative segments
 or symbolic links. A refused operation SHALL leave the disk unchanged.
 
@@ -89,6 +89,10 @@ untouched.
 - **WHEN** the user opens Rename and confirms without changing the name
 - **THEN** the dialog closes without performing a disk rename or showing an error
 
+#### Scenario: Pressing inside the Rename dialog
+- **WHEN** the Rename dialog is open and the user presses in its text field or on its card
+- **THEN** the dialog stays open and keeps the draft
+
 #### Scenario: Cancelling the Rename dialog
 - **WHEN** the user opens Rename, edits the text, and cancels
 - **THEN** the dialog closes and the file or sub-folder keeps its original name on disk
@@ -127,6 +131,11 @@ local or remote Player owner queue SHALL remain untouched.
 - **GIVEN** a Filesystem destination is open in Folders view or Grouped view showing an album or track
 - **WHEN** the user renames or deletes that item from any list, including the Queue panel
 - **THEN** the affected library listings refresh automatically so the deleted item disappears or the renamed item appears under its new name
+
+#### Scenario: A folder read overlaps the disk change
+- **GIVEN** a read of a Filesystem folder started before a rename or delete inside that folder
+- **WHEN** the read finishes after the rename or delete
+- **THEN** the library views show the folder as it is after the change
 
 #### Scenario: Open albums keep their tracks
 - **GIVEN** a Filesystem destination in Grouped view shows an album's tracks in the Hero or in an open tree row
