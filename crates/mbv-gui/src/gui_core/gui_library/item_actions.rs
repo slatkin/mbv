@@ -18,7 +18,6 @@ use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 use mbv_ui_model::ui_util::is_playable;
 use mbv_ui_msg::QueueInsertAt;
 
-#[cfg(test)]
 pub(crate) use self::music::music_row_destination;
 use self::music::{enqueue_artist, play_artist};
 pub(in crate::gui_core::gui_library) use self::music::{

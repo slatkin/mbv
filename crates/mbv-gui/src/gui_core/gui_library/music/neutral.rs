@@ -484,6 +484,7 @@ fn hero_menu(hero: &GuiMusicHero, menu: &[GuiLibraryMenuItem]) -> Vec<GuiHeroMen
             label: entry.label.clone(),
             key_hint: entry.key_hint.clone(),
             index: entry.index,
+            destructive: entry.destructive,
         })
         .collect()
 }

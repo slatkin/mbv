@@ -136,7 +136,7 @@ impl GuiCore {
         {
             return Vec::new();
         }
-        Self::gui_library_menu_items(music_entries(target))
+        Self::gui_library_menu_items(music_entries(&self.app, &self.gui, dest, target))
     }
 
     /// The Filesystem Folders-view folder's menu entries for the frame
@@ -265,7 +265,7 @@ impl GuiCore {
             let app = &mut self.app;
             let gui = &self.gui;
             menu_target(app, gui, row)
-                .and_then(|target| single_menu_entries(app, &target))
+                .and_then(|target| single_menu_entries(app, gui, &target))
                 .and_then(|entries| entries.iter().position(is_shuffle_entry))
         };
         if let Some(index) = index {
@@ -541,7 +541,7 @@ fn library_menu_entries(
     let targets = menu_targets(app, gui, rows);
     match targets.as_slice() {
         [] => None,
-        [target] => single_menu_entries(app, target),
+        [target] => single_menu_entries(app, gui, target),
         many => selection_menu_entries(app, rows, many),
     }
 }
@@ -563,6 +563,7 @@ fn menu_targets(
 /// the GUI carries the same standard action set the row menus do.
 fn single_menu_entries(
     app: &mut App,
+    gui: &GuiClientState,
     target: &GuiLibraryMenuTarget,
 ) -> Option<Vec<ContextMenuEntry>> {
     match target {
@@ -592,7 +593,9 @@ fn single_menu_entries(
         // A Music row is a neutral row, so the Emby builder cannot build its
         // menu: the seam's own actions are its whole entry set
         // (add-subsonic-service design D3, D12).
-        GuiLibraryMenuTarget::Music { target, .. } => Some(music_entries(target)),
+        GuiLibraryMenuTarget::Music { dest, target } => {
+            Some(music_entries(app, gui, *dest, target))
+        }
         // A Filesystem Folders-view row builds its own entries (change
         // `filesystem-item-rename-delete`, task 4.1, design D4 item 2): the
         // playback entries plus Rename and Delete when the eligibility gate
@@ -659,12 +662,45 @@ fn filesystem_folder_entries(
 /// applies, and a Grouped Music destination is excluded from favourites
 /// everywhere (emby-favourites design D11), so no favourites entry applies
 /// either: a Music destination is always the Grouped one.
-fn music_entries(target: &MusicRowTarget) -> Vec<ContextMenuEntry> {
+///
+/// A Filesystem Music row appends Rename and Delete after Enqueue when the
+/// eligibility gate answers a target (change `filesystem-item-rename-delete`,
+/// task 4.2, design D4 item 3): the owning member `music_row_destination`
+/// answers decides the library root. An artist row constructs no target.
+fn music_entries(
+    app: &App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    target: &MusicRowTarget,
+) -> Vec<ContextMenuEntry> {
+    use mbv_ui_model::filesystem::FilesystemEntryKind;
     let mut entries = vec![music_entry(music_play_label(target), ContextAction::Play)];
     if !matches!(target, MusicRowTarget::Track { .. }) {
         entries.push(music_entry("Shuffle", ContextAction::ShuffleMusicRow));
     }
     entries.push(music_entry("Enqueue", ContextAction::Enqueue));
+    let fs_target = (dest.service == mbv_music_model::MusicService::Filesystem)
+        .then(|| {
+            let library = super::item_actions::music_row_destination(app, gui, dest, target)
+                .library_ref(app)?;
+            let (path, kind) = match target {
+                MusicRowTarget::Album(id) => (id, FilesystemEntryKind::Directory),
+                MusicRowTarget::Track { track_id, .. } => (track_id, FilesystemEntryKind::File),
+                MusicRowTarget::Artist(_) => return None,
+            };
+            app.filesystem_item_target(&library.library_id, path, kind)
+        })
+        .flatten();
+    if let Some(fs_target) = fs_target {
+        entries.push(music_entry(
+            "Rename",
+            ContextAction::FilesystemRename(fs_target.clone()),
+        ));
+        entries.push(music_entry(
+            "Delete",
+            ContextAction::FilesystemDelete(vec![fs_target]),
+        ));
+    }
     entries
 }
 

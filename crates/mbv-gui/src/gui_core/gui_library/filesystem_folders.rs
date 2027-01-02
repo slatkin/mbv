@@ -525,6 +525,7 @@ fn hero_menu(core: &mut GuiCore, pick: &FilesystemFolderPick) -> Vec<GuiHeroMenu
             label: entry.label.clone(),
             key_hint: entry.key_hint.clone(),
             index: entry.index,
+            destructive: entry.destructive,
         })
         .collect()
 }
