@@ -124,17 +124,36 @@ pub(crate) fn in_collection(collection_key: &str, id: &str) -> String {
     }
 }
 
+/// The row id prefixes minted inside a collection (design D5): the encodings
+/// [`artist_row_id`], [`album_row_id`], and [`track_row_id`] mint, and the
+/// letter heading's `letter:` row. A collection key can itself hold `/` — the
+/// Filesystem service's keys are absolute paths — so [`row_in_collection`]
+/// splits at the earliest `/` one of these directly follows, never at the
+/// first `/`.
+const ROW_ID_PREFIXES: [&str; 4] = ["artist:", "album:", "track:", "letter:"];
+
 /// A list key split into the collection that holds its row and the row's own
 /// id (design D5): `collection:{key}/artist:…` reads as `({key}, "artist:…")`.
-/// A key with no collection prefix — every row of a destination with no
-/// collections — and a collection row's own key are their own row id in the
-/// empty collection, which the album-only shape's one list is keyed by.
+/// The split is the earliest `/` directly followed by one of the row id
+/// prefixes minted inside a collection, so a collection key and a row id that
+/// are absolute paths read back whole. A key with no collection prefix — every
+/// row of a destination with no collections — and a collection row's own key
+/// are their own row id in the empty collection, which the album-only shape's
+/// one list is keyed by.
 #[must_use]
 pub(crate) fn row_in_collection(row_key: &str) -> (&str, &str) {
     let Some(rest) = row_key.strip_prefix(COLLECTION_PREFIX) else {
         return ("", row_key);
     };
-    rest.split_once('/').unwrap_or(("", row_key))
+    let Some(split) = rest.match_indices('/').find_map(|(index, _)| {
+        ROW_ID_PREFIXES
+            .iter()
+            .any(|prefix| rest[index + 1..].starts_with(prefix))
+            .then_some(index)
+    }) else {
+        return ("", row_key);
+    };
+    (&rest[..split], &rest[split + 1..])
 }
 
 /// The artist page a Music destination shows (design D5): the collection whose

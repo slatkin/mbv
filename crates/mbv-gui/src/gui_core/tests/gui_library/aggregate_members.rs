@@ -6,6 +6,9 @@
 //! in-memory fixtures of their own test files; no request leaves the process.
 
 use super::*;
+use crate::bridge::frame::list::{GuiRowActionId, GuiRowKey};
+use crate::bridge::intent::GuiListAct;
+use crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode;
 use mbv_subsonic::{MusicFolder, SubsonicAuth, SubsonicClient};
 
 const FOLDER_A: &str = "folder-a";
@@ -404,4 +407,37 @@ fn playing_an_artist_track_of_the_second_filesystem_folder_queues_it_there() {
         "every queued track names the second folder"
     );
     assert_eq!(start, Some(1), "the queue starts at the played track");
+}
+
+/// Regression: a list act on a Filesystem album row inside a collection
+/// resolves to its command. The collection key and the album id are absolute
+/// paths, so the row key must read back to its collection and row — the
+/// Grouped Music view resolved every such row to nothing.
+#[test]
+fn a_list_act_on_a_filesystem_album_row_inside_a_collection_resolves() {
+    let _guard = mbv_client_core::config::TestStateDirGuard::new();
+    let mut app = app_with_two_filesystem_folders();
+    seed_second_folder_album();
+    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Filesystem, 0));
+    stub_gui_state(|gui| {
+        gui.set_filesystem_view_mode(MusicDestination::filesystem(0), FilesystemViewMode::Grouped);
+    });
+
+    let command = with_stub_gui(&mut app, |core| {
+        core.resolve_library_list(&GuiListAct::RowAction(
+            GuiRowKey::new(format!(
+                "collection:{FILESYSTEM_FOLDER_B}/album:{FILESYSTEM_ALBUM_B}"
+            )),
+            GuiRowActionId::Play,
+        ))
+    });
+
+    assert_eq!(
+        command,
+        Some(GuiLibraryCommand::PlayMusic {
+            dest: MusicDestination::filesystem(0),
+            target: MusicRowTarget::Album(FILESYSTEM_ALBUM_B.to_string()),
+        }),
+        "the album row inside its collection resolves to its play"
+    );
 }

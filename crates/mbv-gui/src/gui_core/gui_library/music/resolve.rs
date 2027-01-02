@@ -373,9 +373,16 @@ fn music_row_target(row: &MusicListRow<'_>) -> Option<MusicRowTarget> {
 }
 
 /// The collection `key` names when `key` is the collection row itself, not a
-/// row inside it.
+/// row inside it: [`row_in_collection`] reads no inner row off the key — it
+/// answers the key as its own row id in the empty collection — so the
+/// collection is the key without its `collection:` prefix. A key that reads
+/// back an inner row names no collection row.
 fn collection_row_of(key: &str) -> Option<&str> {
-    collection_of_row_key(key).filter(|rest| !rest.contains('/'))
+    let (collection, row_id) = row_in_collection(key);
+    if !collection.is_empty() || row_id != key {
+        return None;
+    }
+    collection_of_row_key(key)
 }
 
 /// The Play or Enqueue intent over `target`, `None` for another control.
@@ -742,3 +749,6 @@ fn body_track<'a>(
         }),
     }
 }
+
+#[cfg(test)]
+mod tests;
