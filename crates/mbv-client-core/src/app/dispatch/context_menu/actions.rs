@@ -502,10 +502,11 @@ impl App {
                 self.find_in_library(request);
             }
             // The Filesystem rename and delete actions (change
-            // `filesystem-item-rename-delete`, task 2.1) are disk mutations,
-            // not navigation; no handler runs them yet — their dispatch lands
-            // with the mutation flow (task 2.3) — so they pass through every
-            // handler and answer no effect in this arm.
+            // `filesystem-item-rename-delete`, task 2.1) are documented no-ops
+            // in the core: the core names no overlay, so the GUI Client opens
+            // the rename dialog and calls `App::request_delete_filesystem_items`
+            // itself (design D4 item 7 of the same change). They pass through
+            // every handler and answer no effect here.
             None
             | Some(
                 ContextAction::Play

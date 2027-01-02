@@ -8,13 +8,15 @@
 //! disk. The mutation itself runs through the `FilesystemMusicReads` seam on a
 //! worker thread (design D3).
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use mbv_config::Service;
 use mbv_queue::FilesystemQueueItem;
 use mbv_ui_model::filesystem::{FilesystemEntryKind, FilesystemItemTarget};
 
-use crate::app::App;
+use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::state::events::{LibEvent, MusicEvent};
+use crate::app::{App, ConfirmAction, ConfirmModal};
 
 impl App {
     /// The rename or Trash target `abs_path` names inside the added Filesystem
@@ -95,5 +97,128 @@ impl App {
         }
         let joined = Path::new(&item.library).join(relative);
         self.filesystem_item_target(&item.library, joined.to_str()?, FilesystemEntryKind::File)
+    }
+
+    /// Every added Filesystem folder, readable or not, as the disk mutation
+    /// seam takes them (change `filesystem-item-rename-delete`, task 2.3,
+    /// design D3): the containment check inside `mbv_filesystem` refuses a
+    /// target that is, or contains, any added folder, so the list is the whole
+    /// configured set and not only the readable one.
+    fn filesystem_added_folders(&self) -> Vec<PathBuf> {
+        self.filesystem_runtime
+            .folders
+            .iter()
+            .map(|folder| folder.path.clone())
+            .collect()
+    }
+
+    /// Ask the user to confirm moving `targets` to Trash (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D3). Every target is
+    /// re-validated through [`App::filesystem_item_target`]; when none is
+    /// eligible, nothing happens. The confirmation message counts each
+    /// outermost path once, so a folder and a track inside it read as one item.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it already does.
+    pub fn request_delete_filesystem_items(&mut self, targets: Vec<FilesystemItemTarget>) {
+        let eligible: Vec<FilesystemItemTarget> = targets
+            .into_iter()
+            .filter(|target| {
+                self.filesystem_item_target(&target.library, &target.path, target.kind)
+                    .is_some()
+            })
+            .collect();
+        if eligible.is_empty() {
+            return;
+        }
+        // Count each outermost path once for the display message: a folder and
+        // a track inside it move as one Trash operation, as the batch dedup in
+        // `mbv_filesystem::trash_entries_with` does.
+        let mut by_depth: Vec<&FilesystemItemTarget> = eligible.iter().collect();
+        by_depth.sort_by_key(|target| Path::new(&target.path).components().count());
+        let mut outermost: Vec<&FilesystemItemTarget> = Vec::new();
+        for target in by_depth {
+            if outermost
+                .iter()
+                .any(|kept| Path::new(&target.path).starts_with(Path::new(&kept.path)))
+            {
+                continue;
+            }
+            outermost.push(target);
+        }
+        let count = outermost.len();
+        let message = format!(
+            "Move {} item{} to Trash?",
+            count,
+            if count == 1 { "" } else { "s" }
+        );
+        self.ask_confirm(ConfirmModal::two_button(
+            message,
+            "Move to Trash",
+            "Cancel",
+            ConfirmAction::DeleteFilesystemItems(eligible),
+        ));
+    }
+
+    /// Spawn the worker that renames one Filesystem item (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D3). The name is
+    /// validated up front so an invalid draft gives immediate feedback, an
+    /// unchanged name is a no-op, and the target is re-validated through
+    /// [`App::filesystem_item_target`] before anything runs. The disk operation
+    /// runs on a worker thread through the `rename` seam; after it, the worker
+    /// increases the change counter and sends `MusicEvent::FilesystemRenamed`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the configuration lock is poisoned, as every core reader of
+    /// it already does.
+    pub fn spawn_rename_filesystem_item(&mut self, target: FilesystemItemTarget, new_name: String) {
+        // Lightweight name validation up front, matching the disk seam's own
+        // check, so an invalid draft never reaches a worker thread.
+        if new_name.trim().is_empty()
+            || new_name.contains('/')
+            || new_name.contains('\\')
+            || new_name.contains('\0')
+            || new_name == "."
+            || new_name == ".."
+        {
+            self.flash("Invalid name".to_string(), ToastSeverity::Error);
+            return;
+        }
+        if new_name == target.editable_name() {
+            return;
+        }
+        if self
+            .filesystem_item_target(&target.library, &target.path, target.kind)
+            .is_none()
+        {
+            self.flash(
+                "This item can no longer be renamed".to_string(),
+                ToastSeverity::Error,
+            );
+            return;
+        }
+        let added_folders = self.filesystem_added_folders();
+        let generation = self.filesystem_runtime.gate.generation();
+        let reads = self.filesystem_music.reads();
+        let entry = mbv_filesystem::LibraryEntry {
+            library: PathBuf::from(&target.library),
+            path: PathBuf::from(&target.path),
+        };
+        let tx = self.inbox.library_sender();
+        std::thread::spawn(move || {
+            let result = (reads.rename)(&added_folders, &entry, &new_name);
+            // Increase the change counter after the disk operation and before
+            // the event is sent, so a list read that overlapped the rename
+            // reads again instead of sending stale rows (design D3).
+            reads.note_change();
+            let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemRenamed {
+                generation,
+                target,
+                result,
+            }));
+        });
     }
 }

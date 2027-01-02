@@ -39,12 +39,12 @@ fn queue_item(origin: &str, library: &str, path: &str) -> FilesystemQueueItem {
 }
 
 /// The target a file at `path` inside [`ROOT`] resolves to.
-fn file_target(path: &str) -> Option<FilesystemItemTarget> {
-    Some(FilesystemItemTarget {
+fn file_target(path: &str) -> FilesystemItemTarget {
+    FilesystemItemTarget {
         library: ROOT.to_owned(),
         path: path.to_owned(),
         kind: FilesystemEntryKind::File,
-    })
+    }
 }
 
 /// Contract (design D2): a file inside a readable added folder is eligible,
@@ -56,7 +56,7 @@ fn a_local_file_is_eligible() {
 
     assert_eq!(
         app.filesystem_item_target(ROOT, &path, FilesystemEntryKind::File),
-        file_target(&path)
+        Some(file_target(&path))
     );
 }
 
@@ -79,7 +79,7 @@ fn a_sub_folder_is_eligible() {
     let direct = format!("{ROOT}/one.flac");
     assert_eq!(
         app.filesystem_item_target(ROOT, &direct, FilesystemEntryKind::File),
-        file_target(&direct)
+        Some(file_target(&direct))
     );
 }
 
@@ -152,7 +152,7 @@ fn a_parent_of_a_nested_added_folder_is_rejected() {
     let direct = format!("{ROOT}/one.flac");
     assert_eq!(
         app.filesystem_item_target(ROOT, &direct, FilesystemEntryKind::File),
-        file_target(&direct),
+        Some(file_target(&direct)),
         "a file that contains no added folder stays eligible"
     );
 }
@@ -252,7 +252,9 @@ fn a_local_queue_track_is_eligible() {
             ROOT,
             "De La Soul/First Album/1-01 One.flac"
         )),
-        file_target(&format!("{ROOT}/De La Soul/First Album/1-01 One.flac"))
+        Some(file_target(&format!(
+            "{ROOT}/De La Soul/First Album/1-01 One.flac"
+        )))
     );
 }
 

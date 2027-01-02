@@ -370,6 +370,27 @@ pub enum MusicEvent {
             mbv_filesystem::FilesystemError,
         >,
     },
+    /// One Filesystem rename mutation completed (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D3): the target that
+    /// was renamed and the outcome — the destination path on success, the
+    /// error on failure. `generation` drops a mutation the folder list change
+    /// outlived. The landing that runs D6 cache invalidation and refresh is
+    /// dispatch 4b of the same task.
+    FilesystemRenamed {
+        generation: SetupGeneration,
+        target: mbv_ui_model::filesystem::FilesystemItemTarget,
+        result: Result<std::path::PathBuf, mbv_filesystem::FilesystemError>,
+    },
+    /// One Filesystem Trash mutation completed (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D3): the targets and
+    /// the per-path outcome. `generation` drops a mutation the folder list
+    /// change outlived. The landing that runs D6 cache invalidation and
+    /// refresh is dispatch 4b of the same task.
+    FilesystemDeleted {
+        generation: SetupGeneration,
+        targets: Vec<mbv_ui_model::filesystem::FilesystemItemTarget>,
+        result: Result<mbv_filesystem::TrashBatchOutcome, mbv_filesystem::FilesystemError>,
+    },
 }
 
 /// The one queue edit a built Filesystem block is for (change

@@ -1,3 +1,7 @@
+use std::path::PathBuf;
+
+use crate::app::dispatch::notify::ToastSeverity;
+use crate::app::state::events::{LibEvent, MusicEvent};
 use crate::app::{
     App, ConfirmAction, ConfirmModal, PendingQueueAction, QueueLink, SavePlaylistDialog,
     SavePlaylistStage,
@@ -61,13 +65,68 @@ impl App {
                 }
             }
             // The Filesystem delete confirm (change
-            // `filesystem-item-rename-delete`, task 2.1): no handler runs it
-            // yet — re-checking eligibility and spawning the Trash worker land
-            // with the mutation flow (task 2.3) — so every key answers no
-            // effect and leaves the modal mounted.
-            ConfirmAction::DeleteFilesystemItems(_) => {}
+            // `filesystem-item-rename-delete`, task 2.3): Enter re-checks
+            // eligibility and spawns the Trash worker; every other key leaves
+            // the modal mounted.
+            ConfirmAction::DeleteFilesystemItems(targets) => {
+                if key.code == Key::Enter {
+                    self.confirm_delete_filesystem_items(targets);
+                }
+            }
         }
         false
+    }
+
+    /// The confirmed Filesystem Trash move (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D3): every target is
+    /// re-validated through [`App::filesystem_item_target`] against the live
+    /// configuration and folder runtime, because the list may have changed
+    /// while the modal was up. When any target is no longer eligible, an error
+    /// toast shows and no worker starts. Otherwise a worker thread runs the
+    /// Trash seam over every added folder, readable or not, then increases the
+    /// change counter and sends `MusicEvent::FilesystemDeleted`.
+    fn confirm_delete_filesystem_items(
+        &mut self,
+        targets: Vec<mbv_ui_model::filesystem::FilesystemItemTarget>,
+    ) {
+        let mut entries = Vec::with_capacity(targets.len());
+        for target in &targets {
+            if self
+                .filesystem_item_target(&target.library, &target.path, target.kind)
+                .is_none()
+            {
+                self.flash(
+                    "An item can no longer be moved to Trash".to_string(),
+                    ToastSeverity::Error,
+                );
+                return;
+            }
+            entries.push(mbv_filesystem::LibraryEntry {
+                library: PathBuf::from(&target.library),
+                path: PathBuf::from(&target.path),
+            });
+        }
+        let added_folders: Vec<PathBuf> = self
+            .filesystem_runtime
+            .folders
+            .iter()
+            .map(|folder| folder.path.clone())
+            .collect();
+        let generation = self.filesystem_runtime.gate.generation();
+        let reads = self.filesystem_music.reads();
+        let tx = self.inbox.library_sender();
+        std::thread::spawn(move || {
+            let result = (reads.trash)(&added_folders, &entries);
+            // Increase the change counter after the disk operation and before
+            // the event is sent, so a list read that overlapped the Trash move
+            // reads again instead of sending stale rows (design D3).
+            reads.note_change();
+            let _ = tx.send(LibEvent::Music(MusicEvent::FilesystemDeleted {
+                generation,
+                targets,
+                result,
+            }));
+        });
     }
 
     fn confirm_clear_queue(&mut self, key: KeyEvent) {

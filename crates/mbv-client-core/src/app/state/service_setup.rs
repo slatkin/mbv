@@ -346,6 +346,13 @@ pub(in crate::app) struct FilesystemMusicReads {
     /// to move; it answers the per-path outcome (change
     /// `filesystem-item-rename-delete`, task 2.2).
     pub(in crate::app) trash: FilesystemTrashFn,
+    /// The change counter (change `filesystem-item-rename-delete`, task 2.3,
+    /// design D3): a rename or Trash worker locks and increases it after its
+    /// disk operation, and every list read worker uses [`Self::read_fresh`] to
+    /// send only rows read while the counter held still, so a read that
+    /// overlapped a mutation never paints stale rows. Clones share the one
+    /// counter through the `Arc`.
+    pub(in crate::app) change_counter: std::sync::Arc<std::sync::Mutex<u64>>,
 }
 
 impl FilesystemMusicReads {
@@ -361,6 +368,7 @@ impl FilesystemMusicReads {
             folder_tracks: std::sync::Arc::new(mbv_filesystem::folder_tracks),
             rename: std::sync::Arc::new(mbv_filesystem::rename_entry),
             trash: std::sync::Arc::new(mbv_filesystem::trash_entries),
+            change_counter: std::sync::Arc::new(std::sync::Mutex::new(0)),
         }
     }
 
@@ -388,7 +396,48 @@ impl FilesystemMusicReads {
                     failed: Vec::new(),
                 })
             }),
+            change_counter: std::sync::Arc::new(std::sync::Mutex::new(0)),
         }
+    }
+
+    /// Run one Filesystem list read under the change counter (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D3): note the
+    /// counter, read the disk without holding the lock, then lock the counter
+    /// again. When it is unchanged, send the result while the lock is held, so
+    /// a mutation cannot land between the check and the send; when it changed,
+    /// a rename or Trash ran during the read, so the rows are stale and the
+    /// read runs again. Play and enqueue reads do not use this helper.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the counter lock is poisoned, as every core reader of a
+    /// configuration lock already does.
+    pub(in crate::app) fn read_fresh<T>(&self, read: impl Fn() -> T, send: impl FnOnce(T)) {
+        loop {
+            let noted = *self.change_counter.lock().unwrap();
+            let result = read();
+            let counter = self.change_counter.lock().unwrap();
+            if *counter == noted {
+                send(result);
+                return;
+            }
+            drop(counter);
+        }
+    }
+
+    /// Lock and increase the change counter after a disk mutation and before
+    /// the mutation's own event is sent (change
+    /// `filesystem-item-rename-delete`, task 2.3, design D3), so every list
+    /// read that overlapped the mutation reads again instead of sending stale
+    /// rows.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the counter lock is poisoned, as every core reader of a
+    /// configuration lock already does.
+    pub(in crate::app) fn note_change(&self) {
+        let mut counter = self.change_counter.lock().unwrap();
+        *counter += 1;
     }
 }
 
