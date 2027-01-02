@@ -168,6 +168,12 @@ pub struct FeedEntry {
     /// or stop ≥ 95%). Played entries with position zero replay from start.
     #[serde(default)]
     pub played: bool,
+    /// Thumbnail or artwork URL declared by the feed entry (e.g.
+    /// `<media:thumbnail>`, `<itunes:image>`) or inherited from the feed's
+    /// channel/feed-level image when the entry declares none. `#[serde(default)]`
+    /// keeps persisted and wire payloads that predate this field loadable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
 }
 
 impl FeedEntry {

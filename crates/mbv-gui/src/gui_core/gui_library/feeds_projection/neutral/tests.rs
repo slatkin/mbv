@@ -118,6 +118,7 @@ fn feed_entry(
         feed_id: None,
         position_ticks: i64::try_from(position_secs).unwrap_or(0) * TICKS_PER_SECOND,
         played: false,
+        image_url: None,
     }
 }
 

@@ -660,6 +660,13 @@
         "guid": {
           "type": "string"
         },
+        "image_url": {
+          "description": "Thumbnail or artwork URL declared by the feed entry (e.g.\n`<media:thumbnail>`, `<itunes:image>`) or inherited from the feed's\nchannel/feed-level image when the entry declares none. `#[serde(default)]`\nkeeps persisted and wire payloads that predate this field loadable.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "link": {
           "type": [
             "string",

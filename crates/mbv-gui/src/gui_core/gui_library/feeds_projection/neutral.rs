@@ -73,6 +73,7 @@
 
 use std::sync::Arc;
 
+use crate::art::GuiArtRef;
 use crate::bridge::frame::hero::{GuiHeroActionFrame, GuiHeroBodyFrame, GuiHeroFrame};
 use crate::bridge::frame::list::{
     GuiFactColumn, GuiListFilterFrame, GuiListFrame, GuiListHeaderFrame, GuiListHeadingFrame,
@@ -162,9 +163,7 @@ fn hero_frame(projection: &GuiFeedsProjection) -> Option<GuiHeroFrame> {
             meta: hero_meta(parent_name(hero), false, &hero.facts),
             rows: fact_rows(&hero.facts),
             art_shape: GuiArtShapeFrame::from(hero.art_shape),
-            // A feed entry has no artwork source, so the Hero paints its own
-            // placeholder for the shape.
-            art: None,
+            art: hero.art.as_ref().map(GuiArtRef::from),
             overview: None,
             // No Feeds item carries a cast (design D6).
             cast: Vec::new(),

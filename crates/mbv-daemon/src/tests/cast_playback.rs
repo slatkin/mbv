@@ -29,6 +29,7 @@ pub(super) fn feed_qi_with_url(guid: &str, url: &str) -> QueueItem {
         feed_id: Some("feed".into()),
         position_ticks: 0,
         played: false,
+        image_url: None,
     })
 }
 

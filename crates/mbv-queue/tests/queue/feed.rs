@@ -27,6 +27,7 @@ fn feed_entry_primary_source(
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     };
     assert_eq!(entry.primary_source(), expected);
 }
@@ -80,6 +81,7 @@ fn feed_media_kind(
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     };
     let qi = QueueItem::Feed(entry);
     assert_eq!(qi.media_kind(), expected_kind);

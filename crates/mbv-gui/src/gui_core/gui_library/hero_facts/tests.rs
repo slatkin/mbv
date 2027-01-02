@@ -171,6 +171,7 @@ fn feed_entry() -> FeedEntry {
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     }
 }
 

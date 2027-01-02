@@ -63,7 +63,8 @@ pub(in crate::app) fn fetch_image_bytes(
             server_url,
             api_key,
         } => fetch_audiobookshelf_image(&cache_key, &server_url, &api_key, &item_id, &rendition),
-        ImageSource::Snapcast { art_url } => fetch_snapcast_image(&cache_key, &art_url),
+        ImageSource::Snapcast { art_url } => fetch_cached_url(&cache_key, &art_url),
+        ImageSource::Feed { image_url } => fetch_cached_url(&cache_key, &image_url),
         ImageSource::Subsonic {
             server_url,
             username,
@@ -242,9 +243,10 @@ pub(in crate::app) fn fetch_url(url: &str) -> FetchedBytes {
     }
 }
 
-/// A `Snapcast` artwork URL is absolute and needs no credentials, so this is a
-/// plain GET: one URL per stream, whatever rendition the caller asks for.
-fn fetch_snapcast_image(cache_key: &str, art_url: &str) -> FetchedBytes {
+/// A plain unauthenticated artwork URL (Snapcast stream art, RSS/Atom feed
+/// cover or thumbnail): checked against the image disk cache first, then
+/// fetched with a single GET and cached under `cache_key`.
+fn fetch_cached_url(cache_key: &str, art_url: &str) -> FetchedBytes {
     if let Some(cached) = mbv_config::read_image_disk_cache(cache_key) {
         return FetchedBytes::Bytes(cached);
     }

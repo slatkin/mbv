@@ -209,7 +209,7 @@ pub(crate) fn gui_feeds_select(app: &mut App, entry: &str) {
 /// One destination's Feeds projection over a stub `App` a test holds, over the
 /// Client state the tests seeded beside it.
 #[cfg(test)]
-pub(crate) fn gui_feeds_projection_seeded(app: &App) -> crate::gui_core::GuiFeedsProjection {
+pub(crate) fn gui_feeds_projection_seeded(app: &mut App) -> crate::gui_core::GuiFeedsProjection {
     stub_gui_state(|gui| crate::gui_core::gui_library::feeds_projection(app, gui))
 }
 

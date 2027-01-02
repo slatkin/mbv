@@ -159,6 +159,7 @@ fn feed_row(played: bool, position_ticks: i64, duration_ticks: i64) -> MediaSema
         feed_id: None,
         position_ticks,
         played,
+        image_url: None,
     };
     MediaSemanticState::from_feed_entry(&entry)
 }

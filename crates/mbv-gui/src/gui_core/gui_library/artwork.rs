@@ -55,7 +55,9 @@ fn emby_fetch_parts(source: ArtworkSource) -> Option<(String, String, String, Ve
             image_types,
             cache_key,
         } => Some((cache_key, item_id, series_id, image_types)),
-        ArtworkSource::AudiobookshelfCover { .. } | ArtworkSource::SubsonicCover { .. } => None,
+        ArtworkSource::AudiobookshelfCover { .. }
+        | ArtworkSource::SubsonicCover { .. }
+        | ArtworkSource::FeedImage { .. } => None,
     }
 }
 
@@ -347,7 +349,11 @@ pub(in crate::gui_core::gui_library) fn emby_hero_art(
             series_id,
             image_types,
         )),
-        Some(ArtworkSource::AudiobookshelfCover { .. } | ArtworkSource::SubsonicCover { .. })
+        Some(
+            ArtworkSource::AudiobookshelfCover { .. }
+            | ArtworkSource::SubsonicCover { .. }
+            | ArtworkSource::FeedImage { .. },
+        )
         | None => None,
     }
 }
@@ -394,6 +400,21 @@ fn cover_hero_item(item: &EmbyItem) -> bool {
 /// recognises the key as the series' own.
 fn thumbnails_hero_source(item: &EmbyItem) -> Option<ArtworkSource> {
     (!item.id.is_empty()).then(|| emby_source(item, &["Backdrop", "Primary"]))
+}
+
+/// The Hero's artwork for an RSS/Atom feed entry's thumbnail or channel cover:
+/// fetched under the URL-hashed cache key and read from the image cache.
+pub(in crate::gui_core::gui_library) fn feed_image_art(
+    app: &mut App,
+    image_url: &str,
+) -> GuiLibraryArtwork {
+    if !app.image_cache().protocol_enabled() {
+        return GuiLibraryArtwork::Placeholder;
+    }
+    let req = app.feed_art_request(image_url);
+    let cache_key = req.cache_key.clone();
+    app.fetch_sized_image(req);
+    resolve_gui_art(app, &cache_key)
 }
 
 /// The Hero's artwork for an Audiobookshelf cover source: the Service-scoped

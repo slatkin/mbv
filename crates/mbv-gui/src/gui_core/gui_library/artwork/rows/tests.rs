@@ -26,6 +26,7 @@ fn feed_entry(kind: FeedKind) -> FeedEntry {
         feed_id: Some("https://example.invalid/feed.xml".to_owned()),
         position_ticks: 0,
         played: false,
+        image_url: None,
     }
 }
 
@@ -74,6 +75,39 @@ fn a_feed_row_has_no_source_and_makes_no_request() {
         app.card_image_fetch_count_for_test(),
         0,
         "no row fetch is reserved for a row with no source"
+    );
+}
+
+/// A feed entry that declares a thumbnail or channel cover URL resolves to a
+/// `Feed` row source, builds a `Feed` fetch request under `feed_art_cache_key`,
+/// and paints its cached image.
+#[test]
+fn a_feed_row_with_image_url_resolves_its_cached_art() {
+    let url = "https://example.invalid/cover.jpg";
+    let mut entry = feed_entry(FeedKind::Audio);
+    entry.image_url = Some(url.to_owned());
+    let mut app = make_app_stub();
+
+    let source = feed_row_source(&entry);
+    assert_eq!(
+        source,
+        Some(GuiRowSource::Feed {
+            image_url: url.to_owned(),
+        })
+    );
+    let key = mbv_images::feed_art_cache_key(url);
+    let req = row_fetch_req(&app, None, source.as_ref().expect("source present"))
+        .expect("a feed row with image_url builds a fetch request");
+    assert_eq!(req.cache_key, key);
+    assert_eq!(row_art(&app, None, source.as_ref()), GuiRowArt::Loading);
+
+    app.seed_card_image_for_test(
+        key.clone(),
+        image::DynamicImage::ImageRgba8(image::RgbaImage::new(100, 100)),
+    );
+    assert_eq!(
+        row_art(&app, None, source.as_ref()),
+        GuiRowArt::Image { key, square: true }
     );
 }
 

@@ -556,6 +556,7 @@ mod tests {
             feed_id: feed_id.map(str::to_owned),
             position_ticks: 0,
             played: false,
+            image_url: None,
         })
     }
 

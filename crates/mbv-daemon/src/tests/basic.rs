@@ -63,6 +63,7 @@ pub fn video_feed_qi(guid: &str) -> QueueItem {
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     })
 }
 

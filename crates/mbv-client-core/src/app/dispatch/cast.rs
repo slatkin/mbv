@@ -161,6 +161,7 @@ mod tests {
             feed_id: Some("feed".to_string()),
             position_ticks: 0,
             played: false,
+            image_url: None,
         })
     }
 

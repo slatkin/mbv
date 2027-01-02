@@ -17,6 +17,7 @@ fn feed_entry(guid: &str, feed_id: &str, position_ticks: i64) -> mbv_queue::Feed
         feed_id: Some(feed_id.into()),
         position_ticks,
         played: false,
+        image_url: None,
     }
 }
 

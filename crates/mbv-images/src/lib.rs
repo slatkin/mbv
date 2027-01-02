@@ -126,6 +126,19 @@ pub fn snapcast_art_cache_key(art_url: &str) -> String {
     format!("{SNAPCAST_CACHE_KEY_PREFIX}{:016x}", url_hash(art_url))
 }
 
+/// Prefix of every RSS/Atom feed artwork cache key.
+pub const FEED_CACHE_KEY_PREFIX: &str = "feed:";
+
+/// Cache key for a feed entry's thumbnail or channel cover: `feed:{url_hash}`,
+/// where `{url_hash}` is the identity of the absolute HTTP(S) image URL the
+/// feed declared. Hashing keeps the key short and free of URL separators, and
+/// a feed whose URL carries a revision query (such as `?ts=...`) busts the
+/// cache automatically.
+#[must_use]
+pub fn feed_art_cache_key(image_url: &str) -> String {
+    format!("{FEED_CACHE_KEY_PREFIX}{:016x}", url_hash(image_url))
+}
+
 /// Prefix of every `Subsonic` artwork cache key, so a Service setup change can
 /// drop them with the other Subsonic entries.
 pub const SUBSONIC_CACHE_KEY_PREFIX: &str = "subsonic:";
@@ -485,6 +498,11 @@ pub enum ImageSource {
     Snapcast {
         art_url: String,
     },
+    /// Artwork or thumbnail an RSS/Atom feed declares as an absolute HTTP(S)
+    /// URL: a plain, unauthenticated GET, keyed by [`feed_art_cache_key`].
+    Feed {
+        image_url: String,
+    },
     /// A `Subsonic` cover (`getCoverArt`, design D13): the Service credential
     /// travels in-process, as the Audiobookshelf key does, and reaches no cache
     /// key and no log line.
@@ -532,6 +550,10 @@ impl std::fmt::Debug for ImageSource {
             Self::Snapcast { art_url } => f
                 .debug_struct("Snapcast")
                 .field("art_url", art_url)
+                .finish(),
+            Self::Feed { image_url } => f
+                .debug_struct("Feed")
+                .field("image_url", image_url)
                 .finish(),
             Self::Subsonic {
                 server_url,

@@ -52,6 +52,7 @@ fn queue_item_serializes_tagged() {
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     });
     let json = serde_json::to_string(&feed).unwrap();
     assert!(json.contains(r#""kind":"Feed""#));
@@ -131,6 +132,7 @@ fn queue_state_round_trip_preserves_item_kind() {
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     };
     let queue_items = vec![
         QueueItem::Emby(Box::new(emby_item.clone())),

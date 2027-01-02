@@ -51,6 +51,7 @@ fn feed_item(guid: &str) -> QueueItem {
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     })
 }
 

@@ -253,6 +253,23 @@ impl App {
             rendition: mbv_images::ImageRendition::Hero,
         })
     }
+
+    /// The image request for one RSS/Atom feed entry's thumbnail or channel
+    /// cover: a plain unauthenticated GET keyed by the URL's hash, shared
+    /// across the Feeds list, Home rows, Heroes, and the Queue card.
+    #[must_use]
+    pub fn feed_art_request(&self, image_url: &str) -> mbv_images::ImageFetchReq {
+        mbv_images::ImageFetchReq {
+            cache_key: mbv_images::feed_art_cache_key(image_url),
+            item_id: image_url.to_owned(),
+            series_id: String::new(),
+            types: Vec::new(),
+            source: mbv_images::ImageSource::Feed {
+                image_url: image_url.to_owned(),
+            },
+            rendition: mbv_images::ImageRendition::Hero,
+        }
+    }
 }
 
 pub(in crate::app) mod fetch;

@@ -532,6 +532,7 @@ fn home_hero(
             library_item_id,
             book,
         }) => super::artwork::abs_cover_art(app, library_item_id, *book),
+        Some(ArtworkSource::FeedImage { url }) => Some(super::artwork::feed_image_art(app, url)),
         source => super::artwork::emby_hero_art(app, source),
     };
     let art_shape = artwork_shape(super::artwork::hero_shape(

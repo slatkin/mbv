@@ -16,6 +16,7 @@ fn stub_feed_entry() -> mbv_queue::FeedEntry {
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     }
 }
 

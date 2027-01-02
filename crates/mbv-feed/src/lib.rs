@@ -204,6 +204,7 @@ fn parse_rss_entries(body: &str, subscription_kind: FeedKind, feed_id: &str) -> 
     let Some(start) = body.find("<item>") else {
         return entries;
     };
+    let channel_image = extract_rss_channel_image(&body[..start]);
     for item in body[start..].split("<item>").skip(1) {
         let Some(title) =
             extract_tag(item, "title").map(|t| mbv_text::text_safety::strip_emoji(&t))
@@ -222,6 +223,7 @@ fn parse_rss_entries(body: &str, subscription_kind: FeedKind, feed_id: &str) -> 
             .and_then(|d| duration_secs(&d))
             .map(|secs| secs * TICKS_PER_SECOND as u64);
         let pub_date_secs = extract_tag(item, "pubDate").and_then(|d| parse_pub_date_secs(&d));
+        let image_url = extract_entry_image(item).or_else(|| channel_image.clone());
         entries.push(FeedEntry {
             guid,
             title,
@@ -234,6 +236,7 @@ fn parse_rss_entries(body: &str, subscription_kind: FeedKind, feed_id: &str) -> 
             feed_id: Some(feed_id.to_string()),
             position_ticks: 0,
             played: false,
+            image_url,
         });
     }
     entries
@@ -244,6 +247,7 @@ fn parse_atom_entries(body: &str, subscription_kind: FeedKind, feed_id: &str) ->
     let Some(start) = body.find("<entry>") else {
         return entries;
     };
+    let feed_image = extract_atom_feed_image(&body[..start]);
     for entry in body[start..].split("<entry>").skip(1) {
         let Some(title) =
             extract_tag(entry, "title").map(|t| mbv_text::text_safety::strip_emoji(&t))
@@ -265,6 +269,7 @@ fn parse_atom_entries(body: &str, subscription_kind: FeedKind, feed_id: &str) ->
         let pub_date_secs = extract_tag(entry, "published")
             .or_else(|| extract_tag(entry, "updated"))
             .and_then(|d| parse_pub_date_secs(&d));
+        let image_url = extract_entry_image(entry).or_else(|| feed_image.clone());
         entries.push(FeedEntry {
             guid,
             title,
@@ -277,9 +282,83 @@ fn parse_atom_entries(body: &str, subscription_kind: FeedKind, feed_id: &str) ->
             feed_id: Some(feed_id.to_string()),
             position_ticks: 0,
             played: false,
+            image_url,
         });
     }
     entries
+}
+
+/// Extract a channel-level cover URL from an RSS `<channel>` header (before the
+/// first `<item>`): `<itunes:image href="..."/>` first, then `<image><url>`.
+fn extract_rss_channel_image(header: &str) -> Option<String> {
+    extract_tag_attribute(header, "<itunes:image", "href")
+        .or_else(|| extract_rss_image_block_url(header))
+        .filter(|url| is_http_url(url))
+}
+
+/// Extract `<url>...</url>` inside an RSS `<image>...</image>` block.
+fn extract_rss_image_block_url(header: &str) -> Option<String> {
+    let start = header.find("<image>")? + "<image>".len();
+    let end = header[start..].find("</image>")?;
+    extract_tag(&header[start..start + end], "url")
+}
+
+/// Extract a feed-level image URL from an Atom `<feed>` header (before the
+/// first `<entry>`): `<logo>` first, then `<icon>`.
+fn extract_atom_feed_image(header: &str) -> Option<String> {
+    extract_tag(header, "logo")
+        .or_else(|| extract_tag(header, "icon"))
+        .filter(|url| is_http_url(url))
+}
+
+/// Extract an item/entry-level thumbnail or artwork URL: `<media:thumbnail>`,
+/// `<itunes:image>`, or an image `<media:content>`.
+fn extract_entry_image(entry: &str) -> Option<String> {
+    extract_tag_attribute(entry, "<media:thumbnail", "url")
+        .or_else(|| extract_tag_attribute(entry, "<itunes:image", "href"))
+        .or_else(|| extract_media_content_image(entry))
+        .filter(|url| is_http_url(url))
+}
+
+/// Extract `attr` from the first self-closing or opening tag matching
+/// `tag_prefix` (e.g. `<media:thumbnail` or `<itunes:image`).
+fn extract_tag_attribute(text: &str, tag_prefix: &str, attr: &str) -> Option<String> {
+    let mut rest = text;
+    while let Some(pos) = rest.find(tag_prefix) {
+        let tag = &rest[pos..];
+        let len = tag.find('>')?;
+        let tag_text = &tag[..len];
+        rest = &tag[len + 1..];
+        if let Some(value) = extract_attribute(tag_text, attr) {
+            return Some(value);
+        }
+    }
+    None
+}
+
+/// Extract `url` from the first `<media:content ...>` whose `medium="image"`
+/// or whose `type` begins with `image/`.
+fn extract_media_content_image(text: &str) -> Option<String> {
+    let mut rest = text;
+    while let Some(pos) = rest.find("<media:content") {
+        let tag = &rest[pos..];
+        let len = tag.find('>')?;
+        let tag_text = &tag[..len];
+        rest = &tag[len + 1..];
+        let is_image = extract_attribute(tag_text, "medium").as_deref() == Some("image")
+            || extract_attribute(tag_text, "type")
+                .as_deref()
+                .is_some_and(|mime| mime.starts_with("image/"));
+        if is_image && let Some(url) = extract_attribute(tag_text, "url") {
+            return Some(url);
+        }
+    }
+    None
+}
+
+/// Whether `url` is a plain HTTP(S) image URL worth fetching.
+fn is_http_url(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://")
 }
 
 /// The first `<enclosure ...>` element's `url` and `type` attributes

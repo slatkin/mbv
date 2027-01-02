@@ -63,6 +63,10 @@ pub enum ArtworkSource {
     /// `getCoverArt`. The library id joins the cache key at the fetch, so this
     /// source needs no request of its own.
     SubsonicCover { cover_id: String },
+    /// An RSS/Atom feed entry's thumbnail or channel cover: a plain HTTP(S)
+    /// image URL declared by the feed, fetched without credentials and keyed
+    /// by the URL's hash.
+    FeedImage { url: String },
 }
 
 /// Declared artwork for one hero (design D3/D5). `source: None` means no

@@ -20,6 +20,7 @@ pub(crate) fn make_feed_entry(guid: &str, title: &str) -> mbv_queue::FeedEntry {
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     }
 }
 

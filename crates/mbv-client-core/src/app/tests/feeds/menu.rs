@@ -18,6 +18,7 @@ fn feed_entry(guid: &str, played: bool) -> mbv_queue::FeedEntry {
         feed_id: None,
         position_ticks: 0,
         played,
+        image_url: None,
     }
 }
 

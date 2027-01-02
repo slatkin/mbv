@@ -77,6 +77,7 @@ fn title_parts_queue_item(kind: &str) -> QueueItem {
             feed_id: Some("https://example.com/feed.xml".into()),
             position_ticks: 0,
             played: false,
+            image_url: None,
         }),
         other => panic!("unknown case kind: {other}"),
     }
@@ -155,6 +156,7 @@ fn queue_item_playback_title_parts(
             feed_id: None,
             position_ticks: 0,
             played: false,
+            image_url: None,
         }),
         other => title_parts_queue_item(other),
     };

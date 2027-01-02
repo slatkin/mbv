@@ -78,6 +78,7 @@ fn feed(pub_date_secs: Option<u64>) -> QueueItem {
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     })
 }
 

@@ -12,7 +12,7 @@ use mbv_ui_model::audiobookshelf_browse::books::{
 /// no-op).
 enum ChapterActivation {
     Seek(f64),
-    Play(QueueItem),
+    Play(Box<QueueItem>),
     Failed(&'static str),
 }
 
@@ -46,7 +46,9 @@ fn resolve_chapter_activation(
     // the merged timeline (`resume_seconds`), so starting at the chapter
     // offset needs no separate seek.
     book.position_ticks = super::seconds_to_ticks(target_seconds);
-    ChapterActivation::Play(QueueItem::Audiobookshelf(AudiobookshelfItem::Book(book)))
+    ChapterActivation::Play(Box::new(QueueItem::Audiobookshelf(
+        AudiobookshelfItem::Book(book),
+    )))
 }
 
 // ---- Book browsing actions -----------------------------------------
@@ -249,7 +251,7 @@ impl App {
                     );
                     return;
                 }
-                let _ = self.submit_queue_item(item, true, None);
+                let _ = self.submit_queue_item(*item, true, None);
             }
             ChapterActivation::Failed(message) => {
                 self.flash(message.into(), ToastSeverity::Error);

@@ -24,13 +24,14 @@ pub(super) mod resolve;
 use mbv_emby_model::TICKS_PER_SECOND;
 use mbv_feed::FeedPlatform;
 use mbv_queue::FeedEntry;
+use mbv_ui_model::library_hero::ArtworkSource;
 use mbv_ui_model::library_hero::producers::hero_content_feed;
 use mbv_ui_model::media_list::MediaSemanticState;
 use mbv_ui_model::ui_util::{fmt_duration_short, row_date};
 
 use super::GuiListSort;
 use super::GuiSortTarget;
-use super::artwork::{feed_media_kind, feed_row_source, row_art};
+use super::artwork::{GuiLibraryArtwork, feed_media_kind, feed_row_source, row_art};
 use super::collection::{GuiCollectionTarget, GuiCollections};
 use super::entry_list::{GuiEntryListProjection, GuiEntryRow};
 use super::hero_facts::{GuiHeroFacts, hero_facts_feed};
@@ -130,10 +131,12 @@ pub struct GuiFeedsHero {
     /// order.
     pub facts: GuiHeroFacts,
     /// The artwork box the Hero reserves: Square for a podcast feed
-    /// (`FeedKind::Audio`), Landscape otherwise — the shared producer's
-    /// feed policy, which has no source for either, so the Hero paints its
-    /// placeholder.
+    /// (`FeedKind::Audio`), Landscape otherwise — refined by the fetched
+    /// image's own pixels once cached.
     pub art_shape: GuiArtShape,
+    /// The entry's thumbnail or channel cover artwork, fetched and read from
+    /// the image cache. `None` when the feed declared no image URL.
+    pub art: Option<GuiLibraryArtwork>,
 }
 
 /// The Feed platform every checked subscription shares (gui-library-header-
@@ -184,7 +187,7 @@ impl GuiCore {
     /// order, the selected entry, and its Hero.
     #[must_use]
     pub fn gui_feeds_projection(&mut self) -> GuiFeedsProjection {
-        feeds_projection(&self.app, &mut self.gui)
+        feeds_projection(&mut self.app, &mut self.gui)
     }
 }
 
@@ -196,7 +199,7 @@ impl GuiCore {
 /// once; the rows and the Hero lookup read the sorted list, so the frame never
 /// rebuilds it.
 #[must_use]
-pub(crate) fn feeds_projection(app: &App, gui: &mut GuiClientState) -> GuiFeedsProjection {
+pub(crate) fn feeds_projection(app: &mut App, gui: &mut GuiClientState) -> GuiFeedsProjection {
     if !super::feeds::feeds_present(app) {
         return GuiFeedsProjection::default();
     }
@@ -219,15 +222,25 @@ pub(crate) fn feeds_projection(app: &App, gui: &mut GuiClientState) -> GuiFeedsP
         gui.feeds_platform = Some((collections.clone(), platform));
         platform
     };
-    let mut entries = super::feeds::feeds_entries(app, gui);
-    sort_feeds_entries(&mut entries, sort);
-    let layout = list_layout(app, gui, GuiLayoutList::Feeds);
-    let rows = feeds_rows(app, &entries, sort, layout);
-    let selected = feeds_selected(gui, &rows);
-    let hero = selected
-        .as_deref()
-        .and_then(GuiFeedEntryId::decode)
-        .and_then(|entry| feeds_hero(app, &entry, &entries));
+    let (rows, selected, selected_entry) = {
+        let mut entries = super::feeds::feeds_entries(app, gui);
+        sort_feeds_entries(&mut entries, sort);
+        let layout = list_layout(app, gui, GuiLayoutList::Feeds);
+        let rows = feeds_rows(app, &entries, sort, layout);
+        let selected = feeds_selected(gui, &rows);
+        let selected_entry = selected
+            .as_deref()
+            .and_then(GuiFeedEntryId::decode)
+            .and_then(|id| {
+                entries
+                    .iter()
+                    .find(|known| feed_entry_matches(known, &id))
+                    .copied()
+                    .cloned()
+            });
+        (rows, selected, selected_entry)
+    };
+    let hero = selected_entry.as_ref().map(|entry| feeds_hero(app, entry));
     GuiFeedsProjection {
         list: GuiEntryListProjection {
             collections,
@@ -389,24 +402,28 @@ fn feeds_selected(gui: &GuiClientState, rows: &[GuiFeedsRow]) -> Option<String> 
         .map(str::to_string)
 }
 
-/// The selected entry's Hero (row 11.1): the D1 feed builder's facts and the
-/// feed artwork policy's shape, with the subscription name as the parent. The
-/// entry has no artwork source, so no image rides here and the Hero paints
-/// its placeholder. `listed` is the projection's sorted selection list — the
-/// list the Hero's row came from — so the lookup re-reads it instead of
-/// rebuilding it.
-fn feeds_hero(app: &App, entry: &GuiFeedEntryId, listed: &[&FeedEntry]) -> Option<GuiFeedsHero> {
-    let entry = listed
-        .iter()
-        .find(|known| feed_entry_matches(known, entry))?;
+/// The selected entry's Hero (row 11.1): the D1 feed builder's facts, the
+/// subscription name as the parent, and the entry's thumbnail or channel cover
+/// artwork when declared by the feed.
+fn feeds_hero(app: &mut App, entry: &FeedEntry) -> GuiFeedsHero {
     let content = hero_content_feed(entry);
     let parent = feeds_subscription_name(app, entry.feed_id.as_deref()).map(str::to_string);
-    Some(GuiFeedsHero {
+    let art = match content.facts.artwork.source.as_ref() {
+        Some(ArtworkSource::FeedImage { url }) => Some(super::artwork::feed_image_art(app, url)),
+        _ => None,
+    };
+    let art_shape = artwork_shape(super::artwork::hero_shape(
+        app,
+        content.facts.artwork.shape,
+        art.as_ref(),
+    ));
+    GuiFeedsHero {
         title: content.facts.title.clone(),
         parent,
         facts: hero_facts_feed(entry),
-        art_shape: artwork_shape(content.facts.artwork.shape),
-    })
+        art_shape,
+        art,
+    }
 }
 
 /// The name of the subscription `feed_id` names (row 11.1), or `None` when

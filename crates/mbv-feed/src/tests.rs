@@ -120,3 +120,64 @@ fn duration_formats_parse_and_garbage_does_not() {
     assert_eq!(duration_secs("abc"), None);
     assert_eq!(duration_secs("1:2:3:4"), None);
 }
+
+#[test]
+fn rss_entries_inherit_channel_cover_and_prefer_item_image() {
+    let body = r#"<channel>
+        <title>Podcast</title>
+        <image><url>https://example.test/channel-fallback.jpg</url></image>
+        <itunes:image href="https://example.test/channel-cover.jpg?ts=1"/>
+        <item>
+            <guid>ep-1</guid>
+            <title>Inherits Channel</title>
+            <enclosure url="https://example.test/ep1.mp3" type="audio/mpeg"/>
+        </item>
+        <item>
+            <guid>ep-2</guid>
+            <title>Own Thumb</title>
+            <enclosure url="https://example.test/ep2.mp3" type="audio/mpeg"/>
+            <media:thumbnail url="https://example.test/ep2-thumb.jpg"/>
+        </item>
+    </channel>"#;
+    let entries = parse_rss_entries(body, FeedKind::Audio, "https://example.test/feed");
+    assert_eq!(entries.len(), 2);
+    assert_eq!(
+        entries[0].image_url.as_deref(),
+        Some("https://example.test/channel-cover.jpg?ts=1")
+    );
+    assert_eq!(
+        entries[1].image_url.as_deref(),
+        Some("https://example.test/ep2-thumb.jpg")
+    );
+}
+
+#[test]
+fn atom_entries_read_media_thumbnail_and_fall_back_to_feed_logo() {
+    let body = r#"<feed>
+        <title>Channel</title>
+        <logo>https://example.test/logo.png</logo>
+        <entry>
+            <id>yt:video:abc</id>
+            <title>Video With Thumb</title>
+            <link rel="alternate" href="https://www.youtube.com/watch?v=abc"/>
+            <media:group>
+                <media:thumbnail url="https://i1.ytimg.com/vi/abc/hqdefault.jpg" width="480" height="360"/>
+            </media:group>
+        </entry>
+        <entry>
+            <id>yt:video:def</id>
+            <title>Video Without Thumb</title>
+            <link rel="alternate" href="https://www.youtube.com/watch?v=def"/>
+        </entry>
+    </feed>"#;
+    let entries = parse_atom_entries(body, FeedKind::Video, "https://example.test/videos.xml");
+    assert_eq!(entries.len(), 2);
+    assert_eq!(
+        entries[0].image_url.as_deref(),
+        Some("https://i1.ytimg.com/vi/abc/hqdefault.jpg")
+    );
+    assert_eq!(
+        entries[1].image_url.as_deref(),
+        Some("https://example.test/logo.png")
+    );
+}

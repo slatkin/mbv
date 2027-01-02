@@ -143,6 +143,7 @@ mod queue {
             feed_id: None,
             position_ticks: 0,
             played: false,
+            image_url: None,
         });
         let episode = QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(
             audiobookshelf_episode("lib1", "ep1"),
@@ -445,6 +446,7 @@ mod queue {
             feed_id: None,
             position_ticks: 0,
             played: false,
+            image_url: None,
         }
     }
 

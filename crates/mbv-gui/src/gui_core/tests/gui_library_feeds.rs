@@ -76,7 +76,7 @@ fn the_feeds_platform_follows_the_checked_subscriptions(
     }
 
     assert_eq!(
-        gui_feeds_projection_seeded(&app).platform,
+        gui_feeds_projection_seeded(&mut app).platform,
         expected,
         "the checked subscriptions decide the Feed platform"
     );
@@ -91,7 +91,7 @@ fn all_over_youtube_only_subscriptions_shares_no_feeds_platform() {
     app.seed_gui_feeds_for_test(&[("YouTube A", YOUTUBE_FEED), ("YouTube B", YOUTUBE_FEED_B)]);
     app.seed_active_tab_for_test(TabSelection::Feeds);
 
-    let projection = gui_feeds_projection_seeded(&app);
+    let projection = gui_feeds_projection_seeded(&mut app);
 
     assert!(
         projection.list.collections.all,
@@ -345,7 +345,7 @@ fn all_merges_two_subscriptions_in_date_order_with_the_picked_hero() {
     let mut app = fetched_feeds_app();
     gui_feeds_select(&mut app, &entry_id(FEED_A, "a-new"));
 
-    let projection = gui_feeds_projection_seeded(&app);
+    let projection = gui_feeds_projection_seeded(&mut app);
 
     assert_eq!(
         projection
@@ -430,7 +430,7 @@ fn a_checked_subscription_scopes_the_rows_to_that_subscription() {
 
     toggle_subscription(&mut app, FEED_B);
     gui_feeds_select(&mut app, &entry_id(FEED_B, "b-mid"));
-    let projection = gui_feeds_projection_seeded(&app);
+    let projection = gui_feeds_projection_seeded(&mut app);
 
     assert_eq!(
         projection
@@ -472,7 +472,7 @@ fn a_vanished_checked_subscription_falls_back_to_all() {
     );
     assert!(app.drain_feed_tab_results_for_test(), "the refetch drained");
 
-    let projection = gui_feeds_projection_seeded(&app);
+    let projection = gui_feeds_projection_seeded(&mut app);
 
     assert_eq!(
         projection
@@ -500,7 +500,7 @@ fn two_checked_subscriptions_merge_their_entries_in_date_order() {
 
     toggle_subscription(&mut app, FEED_A);
     toggle_subscription(&mut app, FEED_B);
-    let projection = gui_feeds_projection_seeded(&app);
+    let projection = gui_feeds_projection_seeded(&mut app);
 
     assert_eq!(
         projection
@@ -538,7 +538,7 @@ fn the_oldest_sort_sets_the_oldest_order() {
         GuiListSort::Oldest,
         "the command stores the destination's sort"
     );
-    let projection = gui_feeds_projection_seeded(&app);
+    let projection = gui_feeds_projection_seeded(&mut app);
 
     assert_eq!(
         projection
@@ -568,7 +568,7 @@ fn two_subscriptions_publishing_the_same_guid_name_different_entries() {
         "both results drained"
     );
 
-    let rows = gui_feeds_projection_seeded(&app).list.rows;
+    let rows = gui_feeds_projection_seeded(&mut app).list.rows;
     assert_eq!(rows.len(), 2, "both subscriptions' entries are rows");
     assert_eq!(rows[0].subtitle.as_deref(), Some("Feed B"));
     assert_eq!(rows[0].id, entry_id(FEED_B, "dup"));
@@ -579,7 +579,7 @@ fn two_subscriptions_publishing_the_same_guid_name_different_entries() {
     );
 
     gui_feeds_select(&mut app, &rows[1].id);
-    let projection = gui_feeds_projection_seeded(&app);
+    let projection = gui_feeds_projection_seeded(&mut app);
     assert_eq!(
         projection.list.selected.as_deref(),
         Some(rows[1].id.as_str()),
@@ -612,11 +612,12 @@ fn a_resume_position_without_a_duration_stays_active_with_no_percent() {
         feed_id: None,
         position_ticks: 500,
         played: false,
+        image_url: None,
     };
     app.send_gui_feed_entries_for_test(0, &[entry]);
     assert!(app.drain_feed_tab_results_for_test(), "the result drained");
 
-    let rows = gui_feeds_projection_seeded(&app).list.rows;
+    let rows = gui_feeds_projection_seeded(&mut app).list.rows;
 
     assert_eq!(
         rows[0].state,
@@ -644,6 +645,7 @@ fn seeded_entry(
         feed_id: Some(FEED_A.into()),
         position_ticks: 0,
         played: false,
+        image_url: None,
     }
 }
 
@@ -662,7 +664,7 @@ fn a_feed_row_paints_no_art_and_its_declared_media_kind() {
     ]);
     app.seed_active_tab_for_test(TabSelection::Feeds);
 
-    let projection = gui_feeds_projection_seeded(&app);
+    let projection = gui_feeds_projection_seeded(&mut app);
 
     assert_eq!(
         projection.list.rows[0].art,
@@ -717,7 +719,7 @@ fn the_playing_feed_entry_rides_the_projection_and_the_marks(
         status.current_idx = 0;
     });
 
-    let projection = gui_feeds_projection_seeded(&app);
+    let projection = gui_feeds_projection_seeded(&mut app);
     let marks = crate::gui_core::gui_library::marks::playhead_marks(&app);
 
     assert_eq!(projection.playing_entry_id, expected);

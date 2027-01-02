@@ -58,6 +58,7 @@ fn recent_feed_entry(guid: &str, pub_date_secs: u64) -> mbv_queue::FeedEntry {
         feed_id: Some("https://feed.example/rss".into()),
         position_ticks: 0,
         played: false,
+        image_url: None,
     }
 }
 

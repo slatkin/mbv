@@ -42,6 +42,7 @@ fn feed_item_without_url() -> QueueItem {
         feed_id: Some("feed".into()),
         position_ticks: 0,
         played: false,
+        image_url: None,
     })
 }
 

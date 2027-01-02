@@ -299,6 +299,7 @@ fn emby_absence_keeps_feed_admission_and_rejects_emby_admission() {
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     });
     assert!(daemon_admits(&feed, &admission()));
     assert!(!daemon_admits(
@@ -568,6 +569,7 @@ fn audiobookshelf_disconnect_stops_queue_and_purges_abs_slots() {
                 feed_id: None,
                 position_ticks: 0,
                 played: false,
+                image_url: None,
             }),
         ],
         Some(0),

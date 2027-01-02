@@ -35,6 +35,7 @@ fn different_server_replacement_clears_only_emby_owned_state() {
             feed_id: None,
             position_ticks: 0,
             played: false,
+            image_url: None,
         })],
         cursor: 0,
         last_played_content_id: None,

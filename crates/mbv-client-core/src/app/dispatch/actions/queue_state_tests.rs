@@ -49,6 +49,7 @@ fn mixed_audiobookshelf_queue() -> Vec<QueueItem> {
             feed_id: None,
             position_ticks: 0,
             played: false,
+            image_url: None,
         }),
         QueueItem::Audiobookshelf(AudiobookshelfItem::Episode(AudiobookshelfQueueItem {
             library_item_id: "show-1".into(),

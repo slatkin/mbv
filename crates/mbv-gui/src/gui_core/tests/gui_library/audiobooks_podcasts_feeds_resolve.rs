@@ -173,7 +173,9 @@ fn the_podcast_rows_in_view_map_a_tree_row_to_its_canonical_identity() {
 fn a_feeds_entry_row_activate_plays_the_entry_by_its_identity() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = feeds_app();
-    let key = gui_feeds_projection_seeded(&app).list.rows[0].id.clone();
+    let key = gui_feeds_projection_seeded(&mut app).list.rows[0]
+        .id
+        .clone();
     let identity = GuiFeedEntryId::new("https://example.test/a".to_string(), "a-old".to_string());
 
     assert_eq!(
@@ -205,7 +207,11 @@ fn hero_body_resolved(
 fn a_feeds_hero_body_right_press_opens_the_entry_menu_and_selects_nothing() {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = feeds_app();
-    let key = GuiRowKey::new(gui_feeds_projection_seeded(&app).list.rows[0].id.clone());
+    let key = GuiRowKey::new(
+        gui_feeds_projection_seeded(&mut app).list.rows[0]
+            .id
+            .clone(),
+    );
     let identity = GuiFeedEntryId::new("https://example.test/a".to_string(), "a-old".to_string());
 
     assert_eq!(

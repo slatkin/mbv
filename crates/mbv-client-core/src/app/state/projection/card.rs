@@ -97,9 +97,26 @@ fn project_service_cover(
         Some(QueueItem::Audiobookshelf(mbv_queue::AudiobookshelfItem::Book(book))) => {
             project_audiobookshelf_cover(app, &book.library_item_id, true, projection);
         }
+        Some(QueueItem::Feed(entry)) => project_feed_cover(app, &entry, projection),
         _ => {}
     }
     true
+}
+
+/// The RSS/Atom feed entry's thumbnail or channel cover for the card: shares
+/// the URL-hashed cache entry with the Feeds list, Home rows, and Heroes.
+fn project_feed_cover(
+    app: &mut App,
+    entry: &mbv_queue::FeedEntry,
+    projection: &mut QueueCardProjection,
+) {
+    let Some(image_url) = entry.image_url.as_deref().filter(|url| !url.is_empty()) else {
+        return;
+    };
+    let req = app.feed_art_request(image_url);
+    let cache_key = req.cache_key.clone();
+    app.fetch_sized_image(req);
+    projection.cache_key = Some(cache_key);
 }
 
 /// The Subsonic track's album cover for the card (change

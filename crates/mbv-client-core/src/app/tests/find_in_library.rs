@@ -245,6 +245,7 @@ fn from_queue_item_names_the_audiobookshelf_and_feed_items_and_omits_twitch() {
         feed_id: Some("https://example.com/feed.xml".into()),
         position_ticks: 0,
         played: false,
+        image_url: None,
     };
     assert_eq!(
         FindInLibraryRequest::from_queue_item(&QueueItem::Feed(feed)),

@@ -96,6 +96,8 @@ pub enum GuiRowSource {
     /// or its first track's embedded picture is the core's own cache entry, so
     /// the source carries the album and the read touches no disk.
     Filesystem { album: String },
+    /// An RSS/Atom feed entry's thumbnail or channel cover URL.
+    Feed { image_url: String },
 }
 
 /// The row source of an Emby item's row (design D5): the item's Hero artwork
@@ -260,8 +262,8 @@ pub(in crate::gui_core::gui_library) fn episode_row_source(
     policy_row_source(&abs_episode_artwork_policy(item), updated_at_ms)
 }
 
-/// The row source of a feed entry (design D5): the feed artwork policy declares
-/// no source, so a Feeds row paints its media kind and makes no request.
+/// The row source of a feed entry (design D5): the feed artwork policy's
+/// entry thumbnail or channel cover URL when declared, else none.
 #[must_use]
 pub(in crate::gui_core::gui_library) fn feed_row_source(entry: &FeedEntry) -> Option<GuiRowSource> {
     policy_row_source(&feed_artwork_policy(entry), 0)
@@ -445,6 +447,7 @@ fn row_cache_key(
         GuiRowSource::Filesystem { album } => {
             app_filesystem_cover_key(app, album, mbv_images::FILESYSTEM_ROW_COVER_SIZE)
         }
+        GuiRowSource::Feed { image_url } => Some(mbv_images::feed_art_cache_key(image_url)),
     }
 }
 
@@ -499,6 +502,7 @@ pub(crate) fn row_fetch_req(
             let cover = app.filesystem_album_cover(album)?;
             app.filesystem_cover_request(cover, &rendition)
         }
+        GuiRowSource::Feed { image_url } => Some(app.feed_art_request(image_url)),
     }
 }
 
@@ -590,6 +594,9 @@ fn policy_row_source(policy: &HeroArtwork, updated_at_ms: u64) -> Option<GuiRowS
             library_item_id: library_item_id.clone(),
             book: *book,
             updated_at_ms,
+        }),
+        Some(ArtworkSource::FeedImage { url }) => Some(GuiRowSource::Feed {
+            image_url: url.clone(),
         }),
         Some(ArtworkSource::Emby { .. } | ArtworkSource::SubsonicCover { .. }) | None => None,
     }

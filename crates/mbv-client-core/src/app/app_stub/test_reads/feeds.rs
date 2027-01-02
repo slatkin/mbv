@@ -56,6 +56,7 @@ impl App {
                 feed_id: None,
                 position_ticks: 0,
                 played: false,
+                image_url: None,
             })
             .collect();
         self.send_gui_feed_entries_for_test(subscription_index, &entries);

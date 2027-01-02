@@ -126,20 +126,28 @@ pub fn abs_episode_artwork_policy(episode: &AudiobookshelfQueueItem) -> HeroArtw
     }
 }
 
-/// The artwork policy for a feed entry (design D5): no artwork source exists
-/// for feed entries. Podcast feeds (declared `FeedKind::Audio`) are Square;
-/// video (and unknown-kind legacy) feeds fall back to Landscape — both with
-/// the shared placeholder.
+/// The artwork policy for a feed entry (design D5): podcast feeds (declared
+/// `FeedKind::Audio`) are Square; video (and unknown-kind legacy) feeds fall
+/// back to Landscape. When the feed declared an entry thumbnail or channel
+/// cover URL (`entry.image_url`), that URL is the artwork source; otherwise
+/// `source` is `None` and the shared placeholder paints.
 #[must_use]
 pub fn feed_artwork_policy(entry: &FeedEntry) -> HeroArtwork {
     let podcast = matches!(entry.feed_kind, Some(FeedKind::Audio));
+    let source = entry
+        .image_url
+        .as_deref()
+        .filter(|url| !url.is_empty())
+        .map(|url| ArtworkSource::FeedImage {
+            url: url.to_owned(),
+        });
     HeroArtwork {
         shape: if podcast {
             ArtworkShape::Square
         } else {
             ArtworkShape::Landscape
         },
-        source: None,
+        source,
         decoration: None,
         image: HeroImageState::None,
     }

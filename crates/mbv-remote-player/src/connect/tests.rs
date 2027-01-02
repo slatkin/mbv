@@ -77,6 +77,7 @@ fn make_feed_entry(guid: &str) -> FeedEntry {
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     }
 }
 

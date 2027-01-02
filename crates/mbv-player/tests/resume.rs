@@ -31,6 +31,7 @@ fn feed_entry() -> QueueItem {
         feed_id: Some("feed".into()),
         position_ticks: 1800 * TICKS_PER_SECOND,
         played: false,
+        image_url: None,
     })
 }
 

@@ -47,6 +47,7 @@ fn feed_entry(guid: &str, title: &str, pub_date_secs: Option<u64>) -> FeedEntry 
         feed_id: None,
         position_ticks: 0,
         played: false,
+        image_url: None,
     }
 }
 

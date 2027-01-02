@@ -164,6 +164,7 @@ pub(crate) fn feed_queue_item() -> QueueItem {
         feed_id: Some(FEED_ID.to_owned()),
         position_ticks: 0,
         played: false,
+        image_url: None,
     })
 }
 
