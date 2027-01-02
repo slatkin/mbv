@@ -65,6 +65,16 @@ pub(in crate::gui_core::gui_library) enum GuiLibraryMenuTarget {
     Audiobookshelf(AudiobookshelfMenuTarget),
     /// A Feeds row.
     Feed(FeedEntry),
+    /// A Filesystem Folders-view row (change `filesystem-item-rename-delete`,
+    /// task 4.1, design D4 item 2): the folder `dir` inside the added library
+    /// root `library_root`, or the track `track_id` inside it when the row is
+    /// a track row. `dest` is the destination whose view painted the row.
+    FilesystemFolder {
+        dest: MusicDestination,
+        library_root: String,
+        dir: String,
+        track_id: Option<String>,
+    },
 }
 
 impl GuiCore {

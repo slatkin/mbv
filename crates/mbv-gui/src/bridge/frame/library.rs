@@ -172,6 +172,10 @@ pub struct GuiMenuEntryFrame {
     pub label: String,
     pub key_hint: Option<String>,
     pub index: usize,
+    /// Whether the entry paints in the canvas's destructive tone under a
+    /// divider (change `filesystem-item-rename-delete`, task 4.1): the flag
+    /// derives from the entry's action in the core's projection.
+    pub destructive: bool,
 }
 
 impl From<&crate::gui_core::GuiLibraryRowMenu> for GuiLibraryRowMenuFrame {
@@ -189,6 +193,7 @@ impl From<&GuiLibraryMenuItem> for GuiMenuEntryFrame {
             label: entry.label.clone(),
             key_hint: entry.key_hint.clone(),
             index: entry.index,
+            destructive: entry.destructive,
         }
     }
 }

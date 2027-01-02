@@ -80,7 +80,8 @@ fn emby_selection(targets: &[GuiLibraryMenuTarget]) -> Option<Vec<EmbyItem>> {
             | GuiLibraryMenuTarget::EmbyItem { item } => Some(item.clone()),
             GuiLibraryMenuTarget::Music { .. }
             | GuiLibraryMenuTarget::Audiobookshelf(_)
-            | GuiLibraryMenuTarget::Feed(_) => None,
+            | GuiLibraryMenuTarget::Feed(_)
+            | GuiLibraryMenuTarget::FilesystemFolder { .. } => None,
         })
         .collect()
 }
@@ -98,7 +99,8 @@ fn audiobookshelf_selection(
             | GuiLibraryMenuTarget::Home { .. }
             | GuiLibraryMenuTarget::EmbyItem { .. }
             | GuiLibraryMenuTarget::Feed(_)
-            | GuiLibraryMenuTarget::Music { .. } => None,
+            | GuiLibraryMenuTarget::Music { .. }
+            | GuiLibraryMenuTarget::FilesystemFolder { .. } => None,
         })
         .collect()
 }
@@ -114,7 +116,8 @@ fn feed_selection(targets: &[GuiLibraryMenuTarget]) -> Option<Vec<FeedEntry>> {
             | GuiLibraryMenuTarget::Home { .. }
             | GuiLibraryMenuTarget::EmbyItem { .. }
             | GuiLibraryMenuTarget::Audiobookshelf(_)
-            | GuiLibraryMenuTarget::Music { .. } => None,
+            | GuiLibraryMenuTarget::Music { .. }
+            | GuiLibraryMenuTarget::FilesystemFolder { .. } => None,
         })
         .collect()
 }
@@ -132,7 +135,8 @@ fn music_selection(
             | GuiLibraryMenuTarget::Home { .. }
             | GuiLibraryMenuTarget::EmbyItem { .. }
             | GuiLibraryMenuTarget::Audiobookshelf(_)
-            | GuiLibraryMenuTarget::Feed(_) => None,
+            | GuiLibraryMenuTarget::Feed(_)
+            | GuiLibraryMenuTarget::FilesystemFolder { .. } => None,
         })
         .collect()
 }
@@ -149,7 +153,8 @@ fn home_selection_items(app: &App, rows: &[GuiLibraryMenuRow]) -> Option<Vec<Que
             | GuiLibraryMenuRow::Music { .. }
             | GuiLibraryMenuRow::Audiobookshelf(_)
             | GuiLibraryMenuRow::Feed(_)
-            | GuiLibraryMenuRow::Search(_) => None,
+            | GuiLibraryMenuRow::Search(_)
+            | GuiLibraryMenuRow::FilesystemFolder { .. } => None,
         })
         .collect()
 }

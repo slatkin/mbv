@@ -38,6 +38,7 @@ pub use self::projection::{
     RowMenuEntryProjection, TrackPopoverChoice,
 };
 pub(crate) use self::rail_pins::GuiRailPins;
+pub(crate) use self::rename_filesystem::open_rename_filesystem_overlay;
 pub use self::state::GuiClientState;
 pub(crate) use self::state::GuiLibraryRowMenuTargets;
 pub(crate) use self::state::player_auto_hide_from_prefs;
