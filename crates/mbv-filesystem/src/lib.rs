@@ -1,12 +1,13 @@
-//! Local disk reads for mbv's Filesystem Service.
+//! Local disk reads and mutations for mbv's Filesystem Service.
 //!
 //! This crate is the one seam that touches a library folder, so the daemon and
 //! every Client share a single read contract. `folder` lists one directory,
 //! `audio` classifies a path by its extension alone, `track` reads a file's
 //! facts, `cover` names an album's cover image, `music` maps a library's folders
-//! to the neutral Music rows, `machine` names this machine, and `play` picks
-//! where a Player owner plays one queued track from. It carries no Client, ctrl,
-//! or daemon dependency.
+//! to the neutral Music rows, `machine` names this machine, `play` picks where
+//! a Player owner plays one queued track from, and `mutate` renames items and
+//! moves them to Trash (not on Android). It carries no Client, ctrl, or daemon
+//! dependency.
 
 mod audio;
 mod cover;
@@ -14,6 +15,8 @@ mod error;
 mod folder;
 mod machine;
 mod music;
+#[cfg(not(target_os = "android"))]
+mod mutate;
 mod play;
 mod track;
 
@@ -31,6 +34,12 @@ pub use machine::{MachineId, machine_id_from, this_machine, this_machine_str};
 pub use music::{
     FolderBranch, FolderListing, album_tracks, folder_entries, folder_tracks, music_albums,
     music_groups,
+};
+#[cfg(not(target_os = "android"))]
+#[doc(inline)]
+pub use mutate::{
+    LibraryEntry, TrashBatchOutcome, rename_entry, trash_entries, trash_entries_with,
+    verify_strictly_inside,
 };
 #[doc(inline)]
 pub use play::{PlayTarget, canonical_folders, play_target, play_target_in_canonical};

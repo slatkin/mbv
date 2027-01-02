@@ -20,5 +20,10 @@ mbv-queue = { path = "../mbv-queue" }
 md-5.workspace = true
 tracing.workspace = true
 
+# `trash` has no Android backend and does not compile there; the whole `mutate`
+# module is gated off Android alongside this dependency.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+trash.workspace = true
+
 [dev-dependencies]
 rstest.workspace = true

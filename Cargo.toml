@@ -88,6 +88,12 @@ base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 # synchronous, thread-based HTTP server with no TLS and no async runtime, so the
 # `tokio` edge rule holds. It does no byte ranges itself; the handler does.
 tiny_http = "0.12.0"
+# FreeDesktop Trash for the Filesystem Service's delete action (change
+# `filesystem-item-rename-delete`, design D1). `default-features = false` with
+# `["freedesktop", "jiff"]` keeps the crate purely synchronous (no
+# `portal`/`zbus`/`tokio` edge). No Android backend exists, so the dependency is
+# target-gated off Android in `mbv-filesystem`.
+trash = { version = "5.4.2", default-features = false, features = ["freedesktop", "jiff"] }
 
 [workspace.lints.clippy]
 mod_module_files = "deny"
