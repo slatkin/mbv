@@ -6,14 +6,12 @@
 //! `nothing()` seam answers every mutation without touching a disk or the OS
 //! Trash.
 
+use super::filesystem_find_in_library::{ROOT, file_target};
 use super::*;
 use mbv_config::Service;
 use mbv_queue::FilesystemQueueItem;
 use mbv_ui_model::filesystem::{FilesystemEntryKind, FilesystemItemTarget};
 use std::path::PathBuf;
-
-/// The one added folder these tests resolve against.
-const ROOT: &str = "/library/music";
 
 /// A stub `App` whose Filesystem Service is enabled with the added folders
 /// `folders`, each readable as its own flag says.
@@ -35,15 +33,6 @@ fn queue_item(origin: &str, library: &str, path: &str) -> FilesystemQueueItem {
         duration_secs: Some(120),
         extension: "flac".to_owned(),
         share: None,
-    }
-}
-
-/// The target a file at `path` inside [`ROOT`] resolves to.
-fn file_target(path: &str) -> FilesystemItemTarget {
-    FilesystemItemTarget {
-        library: ROOT.to_owned(),
-        path: path.to_owned(),
-        kind: FilesystemEntryKind::File,
     }
 }
 

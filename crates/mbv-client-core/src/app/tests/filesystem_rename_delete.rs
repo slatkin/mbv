@@ -6,6 +6,8 @@
 //! Every mutation runs through the `nothing()` seam or a test-installed stub,
 //! so no test touches a real disk or the OS Trash.
 
+use super::filesystem_find_in_library::{ROOT, app_with_one_folder as app_with_root, file_target};
+use super::output_handoff::key;
 use super::*;
 use crate::app::music::music_level_key;
 use crate::app::state::app_struct::LevelFillState;
@@ -13,14 +15,10 @@ use crate::app::state::service_setup::FilesystemMusicReads;
 use mbv_config::Service;
 use mbv_filesystem::{FilesystemError, TrashBatchOutcome};
 use mbv_music_model::{MusicGroup, MusicKey, MusicLibraryRef, MusicService, MusicTrack};
-use mbv_ui_model::filesystem::{FilesystemEntryKind, FilesystemItemTarget};
-use mbv_ui_msg::{Key, KeyEvent, KeyModifiers};
+use mbv_ui_msg::Key;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
-
-/// The one readable folder these tests resolve against.
-const ROOT: &str = "/library/music";
 
 /// How long a landing waits for the worker's own event: the bound only fails
 /// a worker that never sends.
@@ -32,27 +30,6 @@ fn library() -> MusicLibraryRef {
         service: MusicService::Filesystem,
         library_id: ROOT.to_owned(),
     }
-}
-
-/// A stub `App` whose Filesystem Service is enabled with [`ROOT`] readable.
-fn app_with_root() -> App {
-    let mut app = make_app_stub();
-    app.seed_filesystem_folders_for_test(&[(ROOT, true)]);
-    app
-}
-
-/// The target a file at `path` inside [`ROOT`] resolves to.
-fn file_target(path: &str) -> FilesystemItemTarget {
-    FilesystemItemTarget {
-        library: ROOT.to_owned(),
-        path: path.to_owned(),
-        kind: FilesystemEntryKind::File,
-    }
-}
-
-/// A neutral key with no modifiers.
-fn key(code: Key) -> KeyEvent {
-    KeyEvent::new(code, KeyModifiers::NONE)
 }
 
 /// The pending overlay's confirm action, when a confirm modal is up.

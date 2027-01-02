@@ -11,7 +11,7 @@ use mbv_queue::{FilesystemQueueItem, QueueItem};
 use mbv_ui_model::context_menu::FindInLibraryRequest;
 
 /// The one added folder these tests resolve against.
-const ROOT: &str = "/library/music";
+pub(super) const ROOT: &str = "/library/music";
 
 /// The queue action one Filesystem track's menu entry carries, built exactly as
 /// the queue row menu builds it.
@@ -35,10 +35,19 @@ fn find_in_library(origin: &str, library: &str, path: &str) -> ContextAction {
 
 /// A stub `App` whose Filesystem Service is Ready with the one readable folder
 /// [`ROOT`].
-fn app_with_one_folder() -> App {
+pub(super) fn app_with_one_folder() -> App {
     let mut app = make_app_stub();
     app.seed_filesystem_folders_for_test(&[(ROOT, true)]);
     app
+}
+
+/// The target a file at `path` inside [`ROOT`] resolves to.
+pub(super) fn file_target(path: &str) -> mbv_ui_model::filesystem::FilesystemItemTarget {
+    mbv_ui_model::filesystem::FilesystemItemTarget {
+        library: ROOT.to_owned(),
+        path: path.to_owned(),
+        kind: mbv_ui_model::filesystem::FilesystemEntryKind::File,
+    }
 }
 
 /// Contract (spec `item-library-navigation`, *A Filesystem queue item navigates

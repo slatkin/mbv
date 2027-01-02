@@ -23,8 +23,7 @@ use mbv_ui_model::feed::IncomingWindow;
 /// The labels the Hero's own action buttons already send: the More-actions
 /// entries whose labels match drop at mint time, so the menu names only what
 /// no button offers.
-pub(in crate::gui_core::gui_library) const HERO_BUTTON_LABELS: [&str; 4] =
-    ["Play", "Play All", "Shuffle", "Enqueue"];
+const HERO_BUTTON_LABELS: [&str; 4] = ["Play", "Play All", "Shuffle", "Enqueue"];
 
 /// The Hero's More-actions entries: `menu` minus the entries the Hero's own
 /// action buttons already send, as the frame carries them.

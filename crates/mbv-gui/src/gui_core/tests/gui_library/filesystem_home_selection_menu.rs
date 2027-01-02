@@ -6,32 +6,16 @@
 //! when every row resolves to an eligible target — Delete, never Rename; and a
 //! set holding an ineligible row omits Delete.
 
+use super::filesystem_common::{ROOT, SUBFOLDER, TRACK, app_with_filesystem_tree, dest, track};
 use super::*;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::gui_core::gui_client_state::GuiOverlay;
 use crate::gui_core::gui_library::filesystem_folders::{
     FilesystemFolderPick, folder_row_key, track_row_key,
 };
-use mbv_music_model::MusicTrack;
 use mbv_queue::FilesystemQueueItem;
 
-const ROOT: &str = "/library/music";
-const SUBFOLDER: &str = "/library/music/Jazz";
-const TRACK: &str = "/library/music/Jazz/blue-in-green.flac";
 const TRACK_B: &str = "/library/music/Jazz/miles-ahead.flac";
-
-/// One audio track as a folder listing lands it.
-fn track(id: &str, title: &str) -> MusicTrack {
-    MusicTrack {
-        id: id.to_owned(),
-        title: title.to_owned(),
-        album_id: String::new(),
-        disc: 1,
-        number: 1,
-        duration_secs: 200,
-        artist: String::new(),
-    }
-}
 
 /// A Filesystem queue item of `origin` over `ROOT` at relative `path`.
 fn fs_queue_item(origin: &str, path: &str) -> FilesystemQueueItem {
@@ -46,29 +30,6 @@ fn fs_queue_item(origin: &str, path: &str) -> FilesystemQueueItem {
         extension: "flac".to_owned(),
         share: None,
     }
-}
-
-/// A stub `App` whose Filesystem Service holds `ROOT` readable, with the
-/// sub-folder `Jazz` and two tracks inside it, the Filesystem tab active, and
-/// the Library panel focused.
-fn app_with_filesystem_tree() -> App {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = make_app_stub();
-    app.seed_filesystem_folders_for_test(&[(ROOT, true)]);
-    app.seed_filesystem_folder_listing_for_test(ROOT, &[(SUBFOLDER, "Jazz")], vec![]);
-    app.seed_filesystem_folder_listing_for_test(
-        SUBFOLDER,
-        &[],
-        vec![track(TRACK, "Blue in Green"), track(TRACK_B, "Miles Ahead")],
-    );
-    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Filesystem, 0));
-    app.set_panel_focus_for_test(PanelFocus::Library);
-    app
-}
-
-/// The Filesystem Music destination of the one seeded folder.
-fn dest() -> MusicDestination {
-    MusicDestination::filesystem(0)
 }
 
 // — Home screen (task 4.3, design D4 item 5) —
@@ -224,7 +185,10 @@ fn open_selection_menu(app: &mut App, keys: &[GuiRowKey]) -> Option<Vec<(String,
 /// Delete — never Rename — with the destructive tone on Delete alone.
 #[test]
 fn a_filesystem_folder_only_selection_offers_play_shuffle_enqueue_and_delete() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![
+        track(TRACK, "Blue in Green"),
+        track(TRACK_B, "Miles Ahead"),
+    ]);
     select_folder(&mut app, SUBFOLDER);
 
     // Mark the sub-folder row and one track row inside it.
@@ -249,7 +213,10 @@ fn a_filesystem_folder_only_selection_offers_play_shuffle_enqueue_and_delete() {
 /// omits Delete.
 #[test]
 fn a_selection_with_the_library_root_omits_delete() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![
+        track(TRACK, "Blue in Green"),
+        track(TRACK_B, "Miles Ahead"),
+    ]);
     select_folder(&mut app, SUBFOLDER);
 
     let keys = vec![folder_row_key(0, ROOT), folder_row_key(0, SUBFOLDER)];
@@ -267,7 +234,10 @@ fn a_selection_with_the_library_root_omits_delete() {
 /// Filesystem multi-selection raises the confirmation naming every target.
 #[test]
 fn delete_from_a_filesystem_selection_opens_the_confirm_dialog() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![
+        track(TRACK, "Blue in Green"),
+        track(TRACK_B, "Miles Ahead"),
+    ]);
     select_folder(&mut app, SUBFOLDER);
 
     let keys = vec![

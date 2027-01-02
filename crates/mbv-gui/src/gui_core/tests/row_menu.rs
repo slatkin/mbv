@@ -99,16 +99,19 @@ fn fs_queue_item(origin: &str, library: &str, path: &str) -> FilesystemQueueItem
 }
 
 /// A stub app with the Filesystem Service enabled over `FS_ROOT`, Queue
-/// focused, and one Filesystem track as the displayed slot.
-fn fs_queue_menu_app(origin: &str, path: &str) -> App {
+/// focused, and one Filesystem track as the displayed slot. The track's
+/// `origin` is this machine's by default; `Some(origin)` overrides it for a
+/// remote-track test.
+fn fs_queue_menu_app(origin: Option<&str>, path: &str) -> App {
     let _guard = mbv_client_core::config::TestStateDirGuard::new();
     let mut app = make_app_stub();
     app.seed_filesystem_folders_for_test(&[(FS_ROOT, true)]);
+    let origin = origin.map_or_else(|| app.filesystem_origin().to_owned(), str::to_owned);
     seed_queue_shuffle_owner_for_test(&mut app, true);
     seed_queue_row_menu_rows_for_test(
         &mut app,
         vec![mbv_queue::QueueItem::Filesystem(Box::new(fs_queue_item(
-            origin, FS_ROOT, path,
+            &origin, FS_ROOT, path,
         )))],
     );
     app
@@ -119,9 +122,7 @@ fn fs_queue_menu_app(origin: &str, path: &str) -> App {
 /// before "Clear queue".
 #[test]
 fn a_local_filesystem_track_offers_rename_and_delete_file() {
-    let app = make_app_stub();
-    let origin = app.filesystem_origin().to_owned();
-    let mut app = fs_queue_menu_app(&origin, "Jazz/blue-in-green.flac");
+    let mut app = fs_queue_menu_app(None, "Jazz/blue-in-green.flac");
 
     let labels: Vec<_> = gui_row_menu(&mut app, mbv_queue::QueueSlotId::from_raw(1))
         .iter()
@@ -146,9 +147,7 @@ fn a_local_filesystem_track_offers_rename_and_delete_file() {
 /// window-modal rename dialog over the track's target.
 #[test]
 fn rename_file_opens_the_rename_dialog() {
-    let app = make_app_stub();
-    let origin = app.filesystem_origin().to_owned();
-    let mut app = fs_queue_menu_app(&origin, "Jazz/blue-in-green.flac");
+    let mut app = fs_queue_menu_app(None, "Jazz/blue-in-green.flac");
 
     with_stub_gui(&mut app, |core| {
         let row = core
@@ -174,9 +173,7 @@ fn rename_file_opens_the_rename_dialog() {
 /// shared Trash confirmation modal.
 #[test]
 fn delete_file_opens_the_confirm_dialog() {
-    let app = make_app_stub();
-    let origin = app.filesystem_origin().to_owned();
-    let mut app = fs_queue_menu_app(&origin, "Jazz/blue-in-green.flac");
+    let mut app = fs_queue_menu_app(None, "Jazz/blue-in-green.flac");
 
     with_stub_gui(&mut app, |core| {
         let row = core
@@ -203,7 +200,7 @@ fn delete_file_opens_the_confirm_dialog() {
 /// machine's origin) omits both entries — the eligibility gate refuses it.
 #[test]
 fn a_remote_filesystem_track_omits_rename_and_delete() {
-    let mut app = fs_queue_menu_app("another-machine", "Jazz/blue-in-green.flac");
+    let mut app = fs_queue_menu_app(Some("another-machine"), "Jazz/blue-in-green.flac");
 
     let labels: Vec<_> = gui_row_menu(&mut app, mbv_queue::QueueSlotId::from_raw(1))
         .iter()
@@ -220,9 +217,7 @@ fn a_remote_filesystem_track_omits_rename_and_delete() {
 /// both entries, even for a local track over a readable folder.
 #[test]
 fn a_disabled_service_omits_rename_and_delete() {
-    let app = make_app_stub();
-    let origin = app.filesystem_origin().to_owned();
-    let mut app = fs_queue_menu_app(&origin, "Jazz/blue-in-green.flac");
+    let mut app = fs_queue_menu_app(None, "Jazz/blue-in-green.flac");
     app.config_for_test(|config| {
         config.set_service_enabled(mbv_config::Service::Filesystem, false);
     });

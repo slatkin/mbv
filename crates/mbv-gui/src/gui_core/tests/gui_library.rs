@@ -33,6 +33,7 @@ mod artist_page;
 mod audiobooks_podcasts_feeds_resolve;
 mod branch_facts;
 mod destinations;
+mod filesystem_common;
 mod filesystem_folders_menu;
 mod filesystem_grouped_menu;
 mod filesystem_home_selection_menu;

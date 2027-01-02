@@ -7,77 +7,19 @@
 //! Rename and Delete each open their dialog from a tree row and from the
 //! Hero.
 
+use super::filesystem_common::{
+    ROOT, SUBFOLDER, TRACK, app_with_filesystem_tree, dest, open_row_menu, resolve_list, track,
+};
 use super::*;
-use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::{GuiHeroAct, GuiListAct, GuiPressMode};
 use crate::gui_core::gui_client_state::GuiOverlay;
 use crate::gui_core::gui_library::filesystem_folders::{
     FilesystemFolderPick, folder_row_key, track_row_key,
 };
-use mbv_music_model::MusicTrack;
-
-const ROOT: &str = "/library/music";
-const SUBFOLDER: &str = "/library/music/Jazz";
-const TRACK: &str = "/library/music/Jazz/blue-in-green.flac";
-
-/// One audio track as a folder listing lands it.
-fn track(id: &str, title: &str) -> MusicTrack {
-    MusicTrack {
-        id: id.to_owned(),
-        title: title.to_owned(),
-        album_id: String::new(),
-        disc: 1,
-        number: 1,
-        duration_secs: 200,
-        artist: String::new(),
-    }
-}
-
-/// A stub `App` whose Filesystem Service holds `ROOT` readable, with the
-/// sub-folder `Jazz` and one track inside it, the Filesystem tab active, and
-/// the Library panel focused.
-fn app_with_filesystem_tree() -> App {
-    let _guard = mbv_client_core::config::TestStateDirGuard::new();
-    let mut app = make_app_stub();
-    app.seed_filesystem_folders_for_test(&[(ROOT, true)]);
-    app.seed_filesystem_folder_listing_for_test(ROOT, &[(SUBFOLDER, "Jazz")], vec![]);
-    app.seed_filesystem_folder_listing_for_test(
-        SUBFOLDER,
-        &[],
-        vec![track(TRACK, "Blue in Green")],
-    );
-    app.seed_active_tab_for_test(TabSelection::library(ServiceKind::Filesystem, 0));
-    app.set_panel_focus_for_test(PanelFocus::Library);
-    app
-}
-
-/// The Filesystem Music destination of the one seeded folder.
-fn dest() -> MusicDestination {
-    MusicDestination::filesystem(0)
-}
-
-/// Resolve a list act over the stub app and return the command.
-fn resolve_list(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
-    with_stub_gui(app, |core| core.resolve_library_list(act))
-}
 
 /// Resolve a Hero act over the stub app and return the command.
 fn resolve_hero(app: &mut App, act: &GuiHeroAct) -> Option<GuiLibraryCommand> {
     with_stub_gui(app, |core| core.resolve_library_hero(act))
-}
-
-/// Open the row menu on `key` and return its entries as `(label, destructive)`
-/// pairs, or `None` when no menu opens.
-fn open_row_menu(app: &mut App, key: &GuiRowKey) -> Option<Vec<(String, bool)>> {
-    let command = resolve_list(app, &GuiListAct::Menu(key.clone()))?;
-    apply_gui_library_command(app, command);
-    let menu = gui_library_row_menu(app)?;
-    Some(
-        menu.entries
-            .iter()
-            .map(|entry| (entry.label.clone(), entry.destructive))
-            .collect(),
-    )
 }
 
 /// Select the folder `dir` (and optional `track_id`) in the Folders view.
@@ -115,7 +57,7 @@ fn hero_menu_entries(app: &mut App) -> Vec<(String, usize)> {
 // with the destructive tone on Delete alone.
 #[test]
 fn a_subfolder_row_menu_offers_playback_rename_and_destructive_delete() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![track(TRACK, "Blue in Green")]);
 
     let entries = open_row_menu(&mut app, &folder_row_key(0, SUBFOLDER))
         .expect("the sub-folder row opens a menu");
@@ -141,7 +83,7 @@ fn a_subfolder_row_menu_offers_playback_rename_and_destructive_delete() {
 // destructive tone on Delete alone.
 #[test]
 fn a_track_row_menu_offers_play_enqueue_rename_and_destructive_delete() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![track(TRACK, "Blue in Green")]);
 
     let entries = open_row_menu(&mut app, &track_row_key(0, SUBFOLDER, TRACK))
         .expect("the track row opens a menu");
@@ -164,7 +106,7 @@ fn a_track_row_menu_offers_play_enqueue_rename_and_destructive_delete() {
 // itself, so the eligibility gate refuses it.
 #[test]
 fn a_library_root_row_menu_omits_rename_and_delete() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![track(TRACK, "Blue in Green")]);
 
     let entries = open_row_menu(&mut app, &folder_row_key(0, ROOT))
         .expect("the library root row opens a menu");
@@ -181,7 +123,7 @@ fn a_library_root_row_menu_omits_rename_and_delete() {
 // row opens the track's context menu.
 #[test]
 fn a_hero_tracklist_row_menu_opens_the_track_menu() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![track(TRACK, "Blue in Green")]);
     select_folder(&mut app, SUBFOLDER, None);
 
     let command = resolve_hero(
@@ -210,7 +152,7 @@ fn a_hero_tracklist_row_menu_opens_the_track_menu() {
 // Rename and Delete alone.
 #[test]
 fn the_hero_more_actions_over_a_subfolder_show_rename_and_delete() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![track(TRACK, "Blue in Green")]);
     select_folder(&mut app, SUBFOLDER, None);
 
     let entries = hero_menu_entries(&mut app);
@@ -228,7 +170,7 @@ fn the_hero_more_actions_over_a_subfolder_show_rename_and_delete() {
 // entries the Hero's own buttons send.
 #[test]
 fn the_hero_more_actions_over_a_library_root_are_empty() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![track(TRACK, "Blue in Green")]);
     select_folder(&mut app, ROOT, None);
 
     let entries = hero_menu_entries(&mut app);
@@ -244,7 +186,7 @@ fn the_hero_more_actions_over_a_library_root_are_empty() {
 // target.
 #[test]
 fn rename_from_a_tree_row_opens_the_rename_dialog() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![track(TRACK, "Blue in Green")]);
 
     let command = resolve_list(&mut app, &GuiListAct::Menu(folder_row_key(0, SUBFOLDER)))
         .expect("the sub-folder row resolves to a row menu");
@@ -282,7 +224,7 @@ fn rename_from_a_tree_row_opens_the_rename_dialog() {
 // presents).
 #[test]
 fn delete_from_a_tree_row_opens_the_confirm_dialog() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![track(TRACK, "Blue in Green")]);
 
     let command = resolve_list(
         &mut app,
@@ -325,7 +267,7 @@ fn delete_from_a_tree_row_opens_the_confirm_dialog() {
 // dialog.
 #[test]
 fn rename_from_the_hero_opens_the_rename_dialog() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![track(TRACK, "Blue in Green")]);
     select_folder(&mut app, SUBFOLDER, None);
 
     let entries = hero_menu_entries(&mut app);
@@ -350,7 +292,7 @@ fn rename_from_the_hero_opens_the_rename_dialog() {
 // Hero's More-actions menu over a selected sub-folder raises the confirmation.
 #[test]
 fn delete_from_the_hero_opens_the_confirm_dialog() {
-    let mut app = app_with_filesystem_tree();
+    let mut app = app_with_filesystem_tree(vec![track(TRACK, "Blue in Green")]);
     select_folder(&mut app, SUBFOLDER, None);
 
     let entries = hero_menu_entries(&mut app);

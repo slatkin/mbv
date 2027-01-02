@@ -7,6 +7,7 @@
 
 use std::path::PathBuf;
 
+use super::filesystem_common::{ROOT, SUBFOLDER, dest};
 use super::*;
 use crate::gui_core::gui_library::Pick;
 use crate::gui_core::gui_library::filesystem_folders::FilesystemFolderPick;
@@ -15,8 +16,6 @@ use mbv_client_core::state::events::FilesystemMutationNotice;
 use mbv_music_model::{MusicKey, MusicService};
 use mbv_ui_model::music_grouping::ArtistKey;
 
-const ROOT: &str = "/library/music";
-const SUBFOLDER: &str = "/library/music/Jazz";
 const ALBUM: &str = "/library/music/Jazz/Kind of Blue";
 const TRACK: &str = "/library/music/Jazz/Kind of Blue/blue-in-green.flac";
 const RENAMED_SUBFOLDER: &str = "/library/music/Bop";
@@ -29,11 +28,6 @@ fn app_with_root() -> App {
     let mut app = make_app_stub();
     app.seed_filesystem_folders_for_test(&[(ROOT, true)]);
     app
-}
-
-/// The Filesystem Music destination of the one seeded folder.
-fn dest() -> MusicDestination {
-    MusicDestination::filesystem(0)
 }
 
 /// One album row as the grouped store lands it.

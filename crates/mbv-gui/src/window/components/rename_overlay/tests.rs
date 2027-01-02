@@ -6,7 +6,6 @@
 //! commit and cancel intents the core link carries. The fixture mounts the
 //! dialog over a mock core channel; no test opens a window or reaches disk.
 
-use blitz_dom::Document as _;
 use blitz_dom::UserAgentStylesheet;
 use blitz_traits::shell::{ColorScheme, Viewport};
 use dioxus_native::prelude::*;
@@ -15,8 +14,7 @@ use dioxus_native::{DioxusDocument, DocumentConfig};
 use super::RenameOverlay;
 use crate::core_thread::{CoreInput, CoreInputSender, TestInputReceiver, test_input_channel};
 use crate::window::channel::CoreLink;
-use crate::window::input::f32_from_f64;
-use crate::window::test_fixture::{PointerKind, pointer, poll_until_idle};
+use crate::window::test_fixture::PaintedReads;
 
 /// The fixture stylesheet: the popup, dialog, field, and button tokens the
 /// components' inline styles read, set at the overlay root so they inherit
@@ -111,6 +109,16 @@ struct Fixture {
     receiver: TestInputReceiver,
 }
 
+impl PaintedReads for Fixture {
+    fn doc(&self) -> &DioxusDocument {
+        &self.doc
+    }
+
+    fn doc_mut(&mut self) -> &mut DioxusDocument {
+        &mut self.doc
+    }
+}
+
 impl Fixture {
     /// The mounted dialog for a file target (a stem and a `.flac` suffix).
     fn for_file() -> Self {
@@ -151,75 +159,6 @@ impl Fixture {
         fixture.doc.inner.borrow_mut().resolve(0.0);
         fixture.poll();
         fixture
-    }
-
-    /// Poll the document until its renders land, as the fixture's one wait.
-    fn poll(&mut self) {
-        poll_until_idle(&mut self.doc);
-    }
-
-    /// Whether the selector names a painted node.
-    fn presents(&self, selector: &str) -> bool {
-        let dom = self.doc.inner();
-        matches!(dom.query_selector(selector), Ok(Some(_)))
-    }
-
-    /// The text of the first node the selector names.
-    fn text_of(&self, selector: &str) -> String {
-        let dom = self.doc.inner();
-        let id = dom
-            .query_selector(selector)
-            .expect("the selector is valid")
-            .unwrap_or_else(|| panic!("{selector} paints"));
-        dom.get_node(id)
-            .expect("the node is in the document")
-            .text_content()
-    }
-
-    /// The attribute of the first node the selector names.
-    fn attr_of(&self, selector: &str, attribute: &str) -> Option<String> {
-        let dom = self.doc.inner();
-        let id = dom
-            .query_selector(selector)
-            .expect("the selector is valid")?;
-        dom.get_node(id)?
-            .attr(blitz_dom::LocalName::from(attribute))
-            .map(str::to_owned)
-    }
-
-    /// Dispatch one primary press at `x`/`y`, as the window's pointer delivers
-    /// one.
-    fn press_at(&mut self, x: f32, y: f32) {
-        self.doc.handle_ui_event(pointer(
-            PointerKind::Down,
-            x,
-            y,
-            PointerKind::Down.buttons(),
-        ));
-        self.poll();
-    }
-
-    /// Dispatch one primary press at the centre of the first node the selector
-    /// names, as the window's pointer delivers one.
-    fn press_on(&mut self, selector: &str) {
-        self.doc.inner.borrow_mut().resolve(0.0);
-        self.poll();
-        self.doc.inner.borrow_mut().resolve(0.0);
-        let (x, y) = {
-            let dom = self.doc.inner();
-            let id = dom
-                .query_selector(selector)
-                .expect("the selector is valid")
-                .unwrap_or_else(|| panic!("{selector} paints"));
-            let rect = dom
-                .get_client_bounding_rect(id)
-                .expect("the node is laid out");
-            (
-                f32_from_f64(rect.x + rect.width / 2.0),
-                f32_from_f64(rect.y + rect.height / 2.0),
-            )
-        };
-        self.press_at(x, y);
     }
 
     /// Every input the mock core received, in arrival order.

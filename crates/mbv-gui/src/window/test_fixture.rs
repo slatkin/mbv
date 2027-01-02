@@ -4,7 +4,7 @@
 //! that drive a mounted tree share one copy of each, so no copy drifts from the
 //! others.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use blitz_dom::Document as _;
 use blitz_traits::events::{
@@ -12,9 +12,11 @@ use blitz_traits::events::{
     BlitzWheelSource, MouseEventButton, MouseEventButtons, Point, PointerCoords, PointerDetails,
     UiEvent,
 };
-use dioxus_native::DioxusDocument;
 use dioxus_native::prelude::Modifiers;
+use dioxus_native::prelude::{Element, VirtualDom};
+use dioxus_native::{DioxusDocument, DocumentConfig};
 
+use crate::core_thread::{CoreInputSender, test_input_channel};
 use crate::window::input::f32_from_f64;
 
 /// The pointer kind one step of a press, a drag, or a release carries.
@@ -227,4 +229,114 @@ fn marked(doc: &DioxusDocument, marker: &str) -> Vec<blitz_dom::NodeId> {
         .query_selector_all(&selector)
         .unwrap_or_default()
         .to_vec()
+}
+
+/// The selector readers and press a mounted-tree fixture shares: a fixture
+/// that wraps a `DioxusDocument` implements [`PaintedReads::doc`] and
+/// [`PaintedReads::doc_mut`], and the readers and the press come from here, so
+/// no fixture's copy drifts from another's.
+pub(crate) trait PaintedReads {
+    /// The mounted document.
+    fn doc(&self) -> &DioxusDocument;
+
+    /// The mounted document, mutably.
+    fn doc_mut(&mut self) -> &mut DioxusDocument;
+
+    /// Poll the document until its renders land, as the fixture's one wait.
+    fn poll(&mut self) {
+        poll_until_idle(self.doc_mut());
+    }
+
+    /// Whether the selector names a painted node.
+    fn presents(&self, selector: &str) -> bool {
+        let dom = self.doc().inner();
+        matches!(dom.query_selector(selector), Ok(Some(_)))
+    }
+
+    /// The text of the first node the selector names.
+    fn text_of(&self, selector: &str) -> String {
+        let dom = self.doc().inner();
+        let id = dom
+            .query_selector(selector)
+            .expect("the selector is valid")
+            .unwrap_or_else(|| panic!("{selector} paints"));
+        dom.get_node(id)
+            .expect("the node is in the document")
+            .text_content()
+    }
+
+    /// The attribute of the first node the selector names.
+    fn attr_of(&self, selector: &str, attribute: &str) -> Option<String> {
+        let dom = self.doc().inner();
+        let id = dom
+            .query_selector(selector)
+            .expect("the selector is valid")?;
+        dom.get_node(id)?
+            .attr(blitz_dom::LocalName::from(attribute))
+            .map(str::to_owned)
+    }
+
+    /// Dispatch one primary press at `x`/`y`, as the window's pointer delivers
+    /// one.
+    fn press_at(&mut self, x: f32, y: f32) {
+        self.doc_mut().handle_ui_event(pointer(
+            PointerKind::Down,
+            x,
+            y,
+            PointerKind::Down.buttons(),
+        ));
+        self.poll();
+    }
+
+    /// Dispatch one primary press at the centre of the first node the selector
+    /// names, as the window's pointer delivers one.
+    fn press_on(&mut self, selector: &str) {
+        self.doc_mut().inner.borrow_mut().resolve(0.0);
+        self.poll();
+        self.doc_mut().inner.borrow_mut().resolve(0.0);
+        let (x, y) = {
+            let dom = self.doc().inner();
+            let id = dom
+                .query_selector(selector)
+                .expect("the selector is valid")
+                .unwrap_or_else(|| panic!("{selector} paints"));
+            let rect = dom
+                .get_client_bounding_rect(id)
+                .expect("the node is laid out");
+            (
+                f32_from_f64(rect.x + rect.width / 2.0),
+                f32_from_f64(rect.y + rect.height / 2.0),
+            )
+        };
+        self.press_at(x, y);
+    }
+}
+
+/// The facts one scenario recorded, in its run order: the shared record a
+/// mounted-document harness hands its scenario and reads back after the run.
+pub(crate) type Facts = Arc<Mutex<Vec<String>>>;
+
+/// Record one fact in the scenario's run order.
+pub(crate) fn note(facts: &Facts, fact: String) {
+    facts.lock().expect("facts").push(fact);
+}
+
+/// Run one scenario over a mounted document and return the facts it recorded:
+/// the document lifecycle every state-needing harness shares, so each test
+/// file's `run` is this one call and no copy drifts from another's. The
+/// `harness` root takes the core sender, the facts record, and the scenario,
+/// and runs the scenario in one effect.
+pub(crate) fn run_harness<S: Clone + 'static>(
+    harness: fn((CoreInputSender, Facts, S)) -> Element,
+    scenario: S,
+) -> Vec<String> {
+    let (sender, _receiver) = test_input_channel();
+    let facts: Facts = Arc::new(Mutex::new(Vec::new()));
+    let mut doc = DioxusDocument::new(
+        VirtualDom::new_with_props(harness, (sender, Arc::clone(&facts), scenario)),
+        DocumentConfig::default(),
+    );
+    doc.initial_build();
+    poll_until_idle(&mut doc);
+    facts.lock().expect("facts").clone()
 }

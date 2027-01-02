@@ -7,30 +7,18 @@
 //! Album Hero's More-actions gain Rename and Delete with the destructive tone
 //! on Delete; and Delete on an album row opens the confirmation.
 
+use super::aggregate_members::{
+    FILESYSTEM_ALBUM_B as ALBUM_B, FILESYSTEM_FOLDER_A as ROOT_A, FILESYSTEM_FOLDER_B as ROOT_B,
+    FILESYSTEM_TRACK_B as TRACK_B, land_one_library_event, seed_second_folder_album,
+};
+use super::filesystem_common::{dest, open_row_menu, resolve_list};
 use super::*;
 use crate::bridge::frame::list::GuiRowKey;
 use crate::bridge::intent::GuiListAct;
 use crate::gui_core::gui_library::filesystem_folders::FilesystemViewMode;
 use mbv_music_model::MusicTrack;
 
-const ROOT_A: &str = "/library/music-a";
-const ROOT_B: &str = "/library/music-b";
 const GROUP: &str = "/library/music-a/Jazz";
-const ALBUM_B: &str = "/library/music-b/Second Album";
-const TRACK_B: &str = "/library/music-b/Second Album/1-02 Two.flac";
-
-/// One album as a folder's listing lands it.
-fn folder_album(id: &str, name: &str) -> MusicAlbum {
-    MusicAlbum {
-        id: id.to_string(),
-        name: name.to_string(),
-        artist: String::new(),
-        artist_refs: Vec::new(),
-        year: 0,
-        child_count: None,
-        cover_id: None,
-    }
-}
 
 /// One audio track as a folder read lands it.
 fn track(id: &str, album_id: &str) -> MusicTrack {
@@ -76,52 +64,6 @@ fn app_with_two_folders() -> App {
         gui.set_filesystem_view_mode(MusicDestination::filesystem(0), FilesystemViewMode::Grouped);
     });
     app
-}
-
-/// Seed the second folder's album store as a landed listing leaves it, so the
-/// row's album resolves to that folder.
-fn seed_second_folder_album() {
-    stub_gui_state(|gui| {
-        gui.music_albums
-            .entry(MusicDestination::filesystem(1))
-            .or_default()
-            .insert(
-                ROOT_B.to_string(),
-                GuiGroupAlbums::Loaded(vec![folder_album(ALBUM_B, "Second Album")]),
-            );
-    });
-}
-
-/// Resolve a list act over the stub app and return the command.
-fn resolve_list(app: &mut App, act: &GuiListAct) -> Option<GuiLibraryCommand> {
-    with_stub_gui(app, |core| core.resolve_library_list(act))
-}
-
-/// Open the row menu on `key` and return its entries as `(label, destructive)`
-/// pairs, or `None` when no menu opens.
-fn open_row_menu(app: &mut App, key: &GuiRowKey) -> Option<Vec<(String, bool)>> {
-    let command = resolve_list(app, &GuiListAct::Menu(key.clone()))?;
-    apply_gui_library_command(app, command);
-    let menu = gui_library_row_menu(app)?;
-    Some(
-        menu.entries
-            .iter()
-            .map(|entry| (entry.label.clone(), entry.destructive))
-            .collect(),
-    )
-}
-
-/// The Filesystem Music destination of the aggregate's lead folder.
-fn dest() -> MusicDestination {
-    MusicDestination::filesystem(0)
-}
-
-/// Land the one library event the worker sent, as the Client's drain does.
-fn land_one_library_event(app: &mut App) {
-    let event = app
-        .recv_lib_event_within_for_test(std::time::Duration::from_secs(2))
-        .expect("the worker reports its result");
-    app.handle_lib_event(event, None);
 }
 
 // Contract (task 4.2, design D4 item 3): a right press on a non-aggregated
