@@ -9,14 +9,17 @@
 //! and `super`'s entry points hand them over.
 
 use mbv_emby_model::EmbyItem;
+use mbv_music_model::MusicService;
 use mbv_queue::{FeedEntry, QueueItem};
 use mbv_ui_model::context_menu::AudiobookshelfMenuTarget;
 use mbv_ui_model::context_menu::ContextAction;
 use mbv_ui_model::context_menu::ContextMenuEntry;
+use mbv_ui_model::filesystem::{FilesystemEntryKind, FilesystemItemTarget};
 use mbv_ui_model::settings::PanelFocus;
 use rand::seq::SliceRandom;
 
 use super::GuiLibraryMenuRow;
+use super::filesystem::run_filesystem_context_action;
 use super::music_entry;
 use crate::gui_core::gui_client_state::GuiClientState;
 use crate::gui_core::gui_library::item_actions::GuiLibraryMenuTarget;
@@ -30,6 +33,7 @@ use mbv_client_core::App;
 /// stay in the core builders, so the GUI reproduces neither.
 pub(super) fn selection_menu_entries(
     app: &App,
+    gui: &GuiClientState,
     rows: &[GuiLibraryMenuRow],
     targets: &[GuiLibraryMenuTarget],
 ) -> Option<Vec<ContextMenuEntry>> {
@@ -56,6 +60,12 @@ pub(super) fn selection_menu_entries(
     if let Some(entries) = feed_selection(targets) {
         return Some(App::build_feeds_menu_entries(&entries));
     }
+    // A Filesystem set (change `filesystem-item-rename-delete`, task 4.3,
+    // design D4 item 6) precedes the Music arm: a Grouped-view Music row of a
+    // Filesystem destination is a Filesystem row here, not a plain Music row.
+    if let Some(filesystem) = filesystem_selection(targets) {
+        return Some(filesystem_selection_entries(app, gui, &filesystem));
+    }
     if music_selection(targets).is_some() {
         return Some(music_selection_entries());
     }
@@ -81,7 +91,8 @@ fn emby_selection(targets: &[GuiLibraryMenuTarget]) -> Option<Vec<EmbyItem>> {
             GuiLibraryMenuTarget::Music { .. }
             | GuiLibraryMenuTarget::Audiobookshelf(_)
             | GuiLibraryMenuTarget::Feed(_)
-            | GuiLibraryMenuTarget::FilesystemFolder { .. } => None,
+            | GuiLibraryMenuTarget::FilesystemFolder { .. }
+            | GuiLibraryMenuTarget::FilesystemHome(_) => None,
         })
         .collect()
 }
@@ -100,7 +111,8 @@ fn audiobookshelf_selection(
             | GuiLibraryMenuTarget::EmbyItem { .. }
             | GuiLibraryMenuTarget::Feed(_)
             | GuiLibraryMenuTarget::Music { .. }
-            | GuiLibraryMenuTarget::FilesystemFolder { .. } => None,
+            | GuiLibraryMenuTarget::FilesystemFolder { .. }
+            | GuiLibraryMenuTarget::FilesystemHome(_) => None,
         })
         .collect()
 }
@@ -117,13 +129,15 @@ fn feed_selection(targets: &[GuiLibraryMenuTarget]) -> Option<Vec<FeedEntry>> {
             | GuiLibraryMenuTarget::EmbyItem { .. }
             | GuiLibraryMenuTarget::Audiobookshelf(_)
             | GuiLibraryMenuTarget::Music { .. }
-            | GuiLibraryMenuTarget::FilesystemFolder { .. } => None,
+            | GuiLibraryMenuTarget::FilesystemFolder { .. }
+            | GuiLibraryMenuTarget::FilesystemHome(_) => None,
         })
         .collect()
 }
 
 /// The rows of an all-Music set with their destinations, and `None` when any
-/// row belongs to another Service.
+/// row belongs to another Service. A Music row of a Filesystem destination is
+/// a Filesystem row, so the Filesystem arm above takes it first.
 fn music_selection(
     targets: &[GuiLibraryMenuTarget],
 ) -> Option<Vec<(MusicDestination, MusicRowTarget)>> {
@@ -136,9 +150,129 @@ fn music_selection(
             | GuiLibraryMenuTarget::EmbyItem { .. }
             | GuiLibraryMenuTarget::Audiobookshelf(_)
             | GuiLibraryMenuTarget::Feed(_)
-            | GuiLibraryMenuTarget::FilesystemFolder { .. } => None,
+            | GuiLibraryMenuTarget::FilesystemFolder { .. }
+            | GuiLibraryMenuTarget::FilesystemHome(_) => None,
         })
         .collect()
+}
+
+/// One Filesystem row of a multi-selection (change
+/// `filesystem-item-rename-delete`, task 4.3, design D4 item 6): a Folders-view
+/// folder or track row, or a Grouped-view Music row of a Filesystem
+/// destination.
+#[derive(Clone)]
+enum FilesystemSelectionRow {
+    Folder {
+        dest: MusicDestination,
+        library_root: String,
+        dir: String,
+        track_id: Option<String>,
+    },
+    Music {
+        dest: MusicDestination,
+        target: MusicRowTarget,
+    },
+}
+
+/// The rows of an all-Filesystem set, and `None` when any row belongs to
+/// another Service (change `filesystem-item-rename-delete`, task 4.3, design
+/// D4 item 6): a Folders-view `FilesystemFolder` row or a Grouped-view `Music`
+/// row of a Filesystem destination. A Home Filesystem row is no Library row,
+/// so it names no set.
+fn filesystem_selection(targets: &[GuiLibraryMenuTarget]) -> Option<Vec<FilesystemSelectionRow>> {
+    targets
+        .iter()
+        .map(|target| match target {
+            GuiLibraryMenuTarget::FilesystemFolder {
+                dest,
+                library_root,
+                dir,
+                track_id,
+            } => Some(FilesystemSelectionRow::Folder {
+                dest: *dest,
+                library_root: library_root.clone(),
+                dir: dir.clone(),
+                track_id: track_id.clone(),
+            }),
+            GuiLibraryMenuTarget::Music { dest, target }
+                if dest.service == MusicService::Filesystem =>
+            {
+                Some(FilesystemSelectionRow::Music {
+                    dest: *dest,
+                    target: target.clone(),
+                })
+            }
+            GuiLibraryMenuTarget::Library { .. }
+            | GuiLibraryMenuTarget::Home { .. }
+            | GuiLibraryMenuTarget::EmbyItem { .. }
+            | GuiLibraryMenuTarget::Audiobookshelf(_)
+            | GuiLibraryMenuTarget::Feed(_)
+            | GuiLibraryMenuTarget::Music { .. }
+            | GuiLibraryMenuTarget::FilesystemHome(_) => None,
+        })
+        .collect()
+}
+
+/// The eligibility-gate target one Filesystem multi-selection row resolves
+/// to, or `None` when the row is ineligible (a library root, an artist row, a
+/// remote track).
+fn filesystem_row_target(
+    app: &App,
+    gui: &GuiClientState,
+    row: &FilesystemSelectionRow,
+) -> Option<FilesystemItemTarget> {
+    match row {
+        FilesystemSelectionRow::Folder {
+            library_root,
+            dir,
+            track_id,
+            ..
+        } => match track_id {
+            Some(track_id) => {
+                app.filesystem_item_target(library_root, track_id, FilesystemEntryKind::File)
+            }
+            None => app.filesystem_item_target(library_root, dir, FilesystemEntryKind::Directory),
+        },
+        FilesystemSelectionRow::Music { dest, target } => {
+            let library = crate::gui_core::gui_library::item_actions::music_row_destination(
+                app, gui, *dest, target,
+            )
+            .library_ref(app)?;
+            let (path, kind) = match target {
+                MusicRowTarget::Album(id) => (id, FilesystemEntryKind::Directory),
+                MusicRowTarget::Track { track_id, .. } => (track_id, FilesystemEntryKind::File),
+                MusicRowTarget::Artist(_) => return None,
+            };
+            app.filesystem_item_target(&library.library_id, path, kind)
+        }
+    }
+}
+
+/// The Filesystem multi-selection menu (change `filesystem-item-rename-delete`,
+/// task 4.3, design D4 item 6): Play, Shuffle, and Enqueue, plus Delete when
+/// every row resolves to an eligible target. Rename is never offered on a
+/// multi-selection.
+fn filesystem_selection_entries(
+    app: &App,
+    gui: &GuiClientState,
+    rows: &[FilesystemSelectionRow],
+) -> Vec<ContextMenuEntry> {
+    let mut entries = vec![
+        music_entry("Play", ContextAction::Play),
+        music_entry("Shuffle", ContextAction::ShuffleMusicRow),
+        music_entry("Enqueue", ContextAction::Enqueue),
+    ];
+    let all_targets: Option<Vec<FilesystemItemTarget>> = rows
+        .iter()
+        .map(|row| filesystem_row_target(app, gui, row))
+        .collect();
+    if let Some(targets) = all_targets {
+        entries.push(music_entry(
+            "Delete",
+            ContextAction::FilesystemDelete(targets),
+        ));
+    }
+    entries
 }
 
 /// The queue items a Home multi-selection names, in display order: the rows'
@@ -183,11 +317,115 @@ pub(super) fn run_selection_menu_entry(
     let Some(action) = action else {
         return;
     };
+    // A Filesystem set (change `filesystem-item-rename-delete`, task 4.3,
+    // design D4 item 6) precedes the Music arm, as the entries do.
+    if let Some(filesystem) = filesystem_selection(targets) {
+        run_filesystem_selection_entry(app, gui, &filesystem, &action);
+        return;
+    }
     if let Some(music) = music_selection(targets) {
         run_music_selection_entry(app, gui, &music, &action);
         return;
     }
     app.execute_context_action_with_stores(Some(action), None, Some(gui));
+}
+
+/// Play one Filesystem multi-selection row (change
+/// `filesystem-item-rename-delete`, task 4.3, design D4 item 6): a Folders-view
+/// row runs the folder play path, and a Grouped-view Music row runs the Music
+/// seam's play.
+fn play_filesystem_selection_row(
+    app: &mut App,
+    gui: &GuiClientState,
+    row: &FilesystemSelectionRow,
+    shuffle: bool,
+) {
+    match row {
+        FilesystemSelectionRow::Folder {
+            dest,
+            library_root,
+            dir,
+            track_id,
+        } => {
+            let library = mbv_music_model::MusicLibraryRef {
+                service: dest.service,
+                library_id: library_root.clone(),
+            };
+            app.play_filesystem_folder(&library, dir, track_id.as_deref(), shuffle);
+        }
+        FilesystemSelectionRow::Music { dest, target } => {
+            crate::gui_core::gui_library::item_actions::play_music_row(
+                app, gui, *dest, target, shuffle,
+            );
+        }
+    }
+}
+
+/// Enqueue one Filesystem multi-selection row (change
+/// `filesystem-item-rename-delete`, task 4.3, design D4 item 6): a Folders-view
+/// row runs the folder enqueue path, and a Grouped-view Music row runs the
+/// Music seam's enqueue.
+fn enqueue_filesystem_selection_row(
+    app: &mut App,
+    gui: &GuiClientState,
+    row: &FilesystemSelectionRow,
+) {
+    match row {
+        FilesystemSelectionRow::Folder {
+            dest,
+            library_root,
+            dir,
+            track_id,
+        } => {
+            let library = mbv_music_model::MusicLibraryRef {
+                service: dest.service,
+                library_id: library_root.clone(),
+            };
+            app.enqueue_filesystem_folder(&library, dir, track_id.as_deref(), false, None);
+        }
+        FilesystemSelectionRow::Music { dest, target } => {
+            crate::gui_core::gui_library::item_actions::enqueue_music_row(
+                app, gui, *dest, target, None,
+            );
+        }
+    }
+}
+
+/// Run one Filesystem multi-selection entry (change
+/// `filesystem-item-rename-delete`, task 4.3, design D4 item 6): Delete runs
+/// through the shared GUI step (it opens the confirmation), and Play, Shuffle,
+/// and Enqueue run row by row, as the Music set does.
+fn run_filesystem_selection_entry(
+    app: &mut App,
+    gui: &mut GuiClientState,
+    rows: &[FilesystemSelectionRow],
+    action: &ContextAction,
+) {
+    if run_filesystem_context_action(app, gui, action) {
+        return;
+    }
+    let mut rows: Vec<&FilesystemSelectionRow> = rows.iter().collect();
+    match action {
+        ContextAction::Play | ContextAction::ShuffleMusicRow => {
+            let shuffle = matches!(action, ContextAction::ShuffleMusicRow);
+            if shuffle {
+                rows.shuffle(&mut rand::rng());
+            }
+            let mut rows = rows.into_iter();
+            if let Some(first) = rows.next() {
+                play_filesystem_selection_row(app, gui, first, shuffle);
+            }
+            for row in rows {
+                enqueue_filesystem_selection_row(app, gui, row);
+            }
+        }
+        ContextAction::Enqueue => {
+            for row in rows {
+                enqueue_filesystem_selection_row(app, gui, row);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Run one Music multi-selection entry: `Play` plays the first row and appends

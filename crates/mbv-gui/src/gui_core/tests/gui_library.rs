@@ -35,6 +35,7 @@ mod branch_facts;
 mod destinations;
 mod filesystem_folders_menu;
 mod filesystem_grouped_menu;
+mod filesystem_home_selection_menu;
 mod filesystem_music;
 mod find_in_library;
 mod home_emby_resolve;

@@ -2,7 +2,7 @@
 //! context-menu key and right-click, and the `ContextMenuSelect` request's
 //! App-side effect, add-tauri-gui-client row 6.5).
 
-use mbv_queue::QueueSlotId;
+use mbv_queue::{QueueItem, QueueSlotId};
 use mbv_ui_model::context_menu::{ContextAction, ContextMenuEntry};
 
 use super::overlay::{GuiOverlay, GuiRowMenu};
@@ -96,6 +96,24 @@ impl GuiCore {
             action: Some(ContextAction::RemoveFromQueue(index)),
             key_hint: Some("dd"),
         });
+        // A local Filesystem track offers its disk Rename and Delete (change
+        // `filesystem-item-rename-delete`, task 4.3, design D4 item 4): the
+        // eligibility gate omits them for a remote/shared track, a disabled
+        // Service, or a removed folder.
+        if let Some(QueueItem::Filesystem(track)) = self.app.displayed_queue().item_at(index)
+            && let Some(target) = self.app.filesystem_item_target_for_queue_item(track)
+        {
+            entries.push(ContextMenuEntry {
+                label: "Rename file",
+                action: Some(ContextAction::FilesystemRename(target.clone())),
+                key_hint: None,
+            });
+            entries.push(ContextMenuEntry {
+                label: "Delete file",
+                action: Some(ContextAction::FilesystemDelete(vec![target])),
+                key_hint: None,
+            });
+        }
         // The clear entry names the whole queue, not the row: the same
         // prompt the `c` chord raises (`App::request_clear_queue`). An
         // empty queue has nothing to clear, so the entry does not list.

@@ -593,6 +593,18 @@ impl GuiCore {
                 let Some(action) = entry.action else {
                     return false;
                 };
+                // The shared GUI step of design D4 item 7 runs before the
+                // shared executor: the Filesystem rename and delete actions
+                // name no overlay the core knows, so the GUI opens the rename
+                // dialog and calls the delete request itself (change
+                // `filesystem-item-rename-delete`, task 4.3).
+                if crate::gui_core::gui_library::run_filesystem_context_action(
+                    &mut self.app,
+                    &mut self.gui,
+                    &action,
+                ) {
+                    return false;
+                }
                 // The GUI row menu carries no bulk action (the canvas's menu
                 // is a per-row menu), so no selection cleanup joins the
                 // dispatch.

@@ -74,6 +74,11 @@ pub(in crate::gui_core::gui_library) enum GuiLibraryMenuTarget {
         dir: String,
         track_id: Option<String>,
     },
+    /// A Home Filesystem row (change `filesystem-item-rename-delete`, task
+    /// 4.3, design D4 item 5): the queued Filesystem track the row names,
+    /// whose menu offers Play, Enqueue, and — when the eligibility gate
+    /// answers a target — Rename and Delete.
+    FilesystemHome(mbv_queue::FilesystemQueueItem),
 }
 
 impl GuiCore {

@@ -121,6 +121,7 @@ pub use self::home::{
 };
 #[cfg(test)]
 pub(crate) use self::item_actions::{library_item, music_row_destination};
+pub(crate) use self::item_menu::run_filesystem_context_action;
 pub use self::item_menu::{GuiLibraryMenuItem, GuiLibraryMenuRow, GuiLibraryRowMenu};
 pub use self::launch::GuiLaunchOpen;
 #[cfg(test)]
