@@ -202,6 +202,21 @@ impl App {
             .map(|(_, album)| album)
     }
 
+    /// The direct parent directory of a Filesystem track's library-relative
+    /// `path`, in the same absolute-path form [`Self::filesystem_album_folder`]
+    /// returns. Plain-folder browsing caches covers under the directory that
+    /// holds the track directly, which may sit at any depth relative to the
+    /// configured Music shape.
+    #[must_use]
+    pub(in crate::app) fn filesystem_track_parent_folder(
+        library: &str,
+        path: &str,
+    ) -> Option<String> {
+        let components = components_of(path);
+        let parent_len = components.len().checked_sub(1)?;
+        Some(library_path(library, &components[..parent_len]))
+    }
+
     /// Resolve an Audiobookshelf book find. A named `library_id` (a Global
     /// Search hit) is authoritative, so a library that is gone is the
     /// library-error path rather than a landing in a different one; a request

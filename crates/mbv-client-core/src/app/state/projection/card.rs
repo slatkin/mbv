@@ -98,9 +98,31 @@ fn project_service_cover(
             project_audiobookshelf_cover(app, &book.library_item_id, true, projection);
         }
         Some(QueueItem::Feed(entry)) => project_feed_cover(app, &entry, projection),
+        Some(QueueItem::Filesystem(item)) => project_filesystem_cover(app, &item, projection),
         _ => {}
     }
     true
+}
+
+/// The Filesystem track's album cover for the card: only for a track whose
+/// `origin` is this machine, resolved from the core's cover cache and fetched
+/// at the Hero size so the Queue stage art and the album's Hero share one cache
+/// entry. Another machine's track, or one with no cached cover, keeps the
+/// placeholder (`filesystem-playback` spec).
+fn project_filesystem_cover(
+    app: &mut App,
+    item: &mbv_queue::FilesystemQueueItem,
+    projection: &mut QueueCardProjection,
+) {
+    let Some(cover) = app.filesystem_track_cover(item) else {
+        return;
+    };
+    let Some(req) = app.filesystem_cover_request(cover, &mbv_images::ImageRendition::Hero) else {
+        return;
+    };
+    let cache_key = req.cache_key.clone();
+    app.fetch_sized_image(req);
+    projection.cache_key = Some(cache_key);
 }
 
 /// The RSS/Atom feed entry's thumbnail or channel cover for the card: shares

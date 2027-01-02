@@ -102,6 +102,18 @@ impl App {
             .store_folder_listing(dir.to_owned(), listing);
     }
 
+    /// Seed one album or folder's cached Filesystem cover for tests without
+    /// touching disk.
+    #[cfg(any(test, feature = "test"))]
+    pub fn seed_filesystem_cover_for_test(
+        &mut self,
+        album: &str,
+        cover: Option<mbv_filesystem::Cover>,
+    ) {
+        self.filesystem_music
+            .store_covers(vec![(album.to_owned(), cover)]);
+    }
+
     /// Install a fake Filesystem album-track read for GUI tests (change
     /// `close-music-model-seam`, task 6.2): every album read answers `tracks`,
     /// and each read records the library root it was called with. The returned

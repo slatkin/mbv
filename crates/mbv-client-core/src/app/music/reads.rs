@@ -43,6 +43,27 @@ impl App {
         crate::app::music::filesystem::this_machine()
     }
 
+    /// The cached cover on this machine for a queued Filesystem track: checks
+    /// the album folder the configured folder shape names (handling disc
+    /// sub-folders), then falls back to the track's direct parent folder for
+    /// tracks queued from plain-folder browsing. Returns `None` for a track
+    /// whose `origin` is another machine (`filesystem-playback` spec).
+    #[must_use]
+    pub fn filesystem_track_cover(
+        &self,
+        item: &mbv_queue::FilesystemQueueItem,
+    ) -> Option<&mbv_filesystem::Cover> {
+        if item.origin != self.filesystem_origin() {
+            return None;
+        }
+        self.filesystem_album_folder(&item.library, &item.path)
+            .and_then(|album| self.filesystem_album_cover(&album))
+            .or_else(|| {
+                Self::filesystem_track_parent_folder(&item.library, &item.path)
+                    .and_then(|dir| self.filesystem_album_cover(&dir))
+            })
+    }
+
     /// The tracks of the album a `MusicKey` addresses, as its Service cached
     /// them. Emby maps the cached `EmbyItem` track list of the open album; an
     /// album whose list has not landed answers no tracks.
