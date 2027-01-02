@@ -1,3 +1,4 @@
+use super::filesystem::FilesystemItemTarget;
 use super::panel_targets::SessionTargetKey;
 use super::playback::QueueLink;
 
@@ -83,6 +84,10 @@ pub enum ConfirmAction {
     /// cancelling changes nothing. The queue is held by identity, so a list
     /// change while the prompt is up cannot redirect the close.
     CloseNamedQueue(mbv_queue::NamedQueueId),
+    /// Delete one or more Filesystem library items (change
+    /// `filesystem-item-rename-delete`, task 2.1): confirming runs the
+    /// delete for every named target; cancelling changes nothing.
+    DeleteFilesystemItems(Vec<FilesystemItemTarget>),
 }
 
 /// How a modal button reads: the affirmative choice in the accent green, the

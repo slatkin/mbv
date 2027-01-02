@@ -6,6 +6,7 @@ pub enum BulkRemoveTarget {
     ContinueWatching(Box<EmbyItem>),
     Queue(QueueSlotId),
 }
+use crate::filesystem::FilesystemItemTarget;
 use crate::geom::Rect;
 
 use crate::media_list::SelectionOrigin;
@@ -246,6 +247,14 @@ pub enum ContextAction {
     /// Hide the queue visual slot (the visual slot's chrome menu). The `h`
     /// action toggles the same persisted state.
     HideVisualSlot,
+    /// Rename one Filesystem library item (change
+    /// `filesystem-item-rename-delete`, task 2.1): the target names the item
+    /// by its library folder, its absolute path on disk, and its kind.
+    FilesystemRename(FilesystemItemTarget),
+    /// Delete one or more Filesystem library items (same change): every
+    /// target is named the same way, so one confirmation covers the whole
+    /// selection.
+    FilesystemDelete(Vec<FilesystemItemTarget>),
 }
 
 impl ContextAction {
@@ -293,7 +302,9 @@ impl ContextAction {
             | Self::ShuffleQueue
             | Self::ShowVisualizer
             | Self::ShowMediaArt
-            | Self::HideVisualSlot => false,
+            | Self::HideVisualSlot
+            | Self::FilesystemRename(_)
+            | Self::FilesystemDelete(_) => false,
         }
     }
 }
@@ -341,6 +352,9 @@ pub fn is_bulk_action(action: Option<&ContextAction>) -> bool {
             | ContextAction::AudiobookshelfMarkPlayed(targets)
             | ContextAction::AudiobookshelfMarkUnplayed(targets),
         ) => targets.len() > 1,
+        // A Filesystem delete is bulk when it carries more than one target;
+        // a rename always names a single item and falls through to false.
+        Some(ContextAction::FilesystemDelete(targets)) => targets.len() > 1,
         _ => false,
     }
 }
