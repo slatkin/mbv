@@ -355,7 +355,9 @@ impl FilesystemMusic {
         if paths.is_empty() {
             return Vec::new();
         }
-        let keyed: Vec<String> = self
+        // A `HashSet` dedups keys that appear in more than one map, so each
+        // key is removed once while every removed `Cover` is still collected.
+        let keyed: std::collections::HashSet<String> = self
             .albums
             .keys()
             .chain(self.track_counts.keys())

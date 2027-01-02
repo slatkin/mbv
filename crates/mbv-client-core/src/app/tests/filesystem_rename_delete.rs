@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 const LANDING_BOUND: Duration = Duration::from_secs(5);
 
 /// The library identity of [`ROOT`].
-fn library() -> MusicLibraryRef {
+pub(super) fn library() -> MusicLibraryRef {
     MusicLibraryRef {
         service: MusicService::Filesystem,
         library_id: ROOT.to_owned(),
@@ -73,7 +73,7 @@ fn group_row(id: &str) -> MusicGroup {
 /// Seed the group shape: two group folders cached, both level fills Filled.
 /// Answers the `(affected, unrelated)` level keys for a change under the
 /// first group.
-fn seed_group_shape(app: &mut App) -> (MusicKey, MusicKey) {
+pub(super) fn seed_group_shape(app: &mut App) -> (MusicKey, MusicKey) {
     let lib = library();
     let rock = format!("{ROOT}/Rock");
     let jazz = format!("{ROOT}/Jazz");
@@ -112,7 +112,7 @@ fn seed_album_only_shape(app: &mut App) -> (MusicKey, MusicKey) {
 
 /// Assert the affected level's fill was re-queued and the unrelated level
 /// stayed Filled.
-fn assert_level_requeued(app: &App, affected: &MusicKey, unrelated: &MusicKey) {
+pub(super) fn assert_level_requeued(app: &App, affected: &MusicKey, unrelated: &MusicKey) {
     assert!(
         matches!(
             app.album_artist_levels.get(affected),

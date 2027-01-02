@@ -3701,6 +3701,7 @@ dependencies = [
 name = "mbv-filesystem"
 version = "0.35.0"
 dependencies = [
+ "libc",
  "lofty",
  "mbv-music-model",
  "mbv-queue",

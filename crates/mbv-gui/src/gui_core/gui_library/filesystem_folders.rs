@@ -49,8 +49,10 @@ const HERO_ACTIONS: [(&str, &str); 3] = [
     (HERO_ENQUEUE, "Enqueue"),
 ];
 
-const FOLDER_PREFIX: &str = "fsfolder:";
-const TRACK_PREFIX: &str = "fstrack:";
+pub(crate) const FOLDER_PREFIX: &str = "fsfolder:";
+pub(crate) const TRACK_PREFIX: &str = "fstrack:";
+/// The list-id suffix of a Filesystem Folders view list.
+pub(crate) const FOLDERS_LIST_SUFFIX: &str = ":folders";
 
 /// View mode of a Filesystem Music destination (spec `filesystem-music-library`,
 /// *A Filesystem destination toggles between plain folder view and grouped
@@ -271,7 +273,7 @@ pub(in crate::gui_core::gui_library) fn section(
     };
 
     let list = GuiListFrame {
-        id: GuiListId::new(format!("{}:folders", dest.list_id())),
+        id: GuiListId::new(format!("{}{FOLDERS_LIST_SUFFIX}", dest.list_id())),
         shape: GuiListShape::Tree,
         selected: selected_key,
         header: Box::new(list_header(label)),

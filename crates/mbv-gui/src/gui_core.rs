@@ -31,6 +31,9 @@ pub use self::gui_client_state::{
     RowMenuEntryProjection, TrackPopoverChoice,
 };
 pub use self::gui_library::client_events::{ClientEventLanding, install_client_event};
+pub(crate) use self::gui_library::filesystem_folders::{
+    FOLDER_PREFIX, FOLDERS_LIST_SUFFIX, TRACK_PREFIX,
+};
 pub use self::gui_library::{
     ALL_KEY, GuiArtShape, GuiCollectionEntry, GuiCollectionNoun, GuiCollectionSelection,
     GuiCollectionSet, GuiCollectionTarget, GuiCollections, GuiDateOrder, GuiEntryListProjection,

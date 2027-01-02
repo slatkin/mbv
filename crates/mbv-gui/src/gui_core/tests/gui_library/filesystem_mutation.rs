@@ -443,6 +443,112 @@ fn mutation_clears_stale_list_marks() {
     });
 }
 
+// Contract (PR 1178 review, item 1): stale-mark clearing matches path
+// components, not substrings, so deleting a directory does not clear a
+// sibling directory whose name extends it (`/music/a` vs `/music/ab`), and
+// deleting a track does not clear a sibling track whose name extends it;
+// real marks at or under the changed path are still cleared across every
+// row key format.
+#[test]
+fn stale_mark_clearing_respects_path_boundaries() {
+    let mut app = app_with_root();
+    with_stub_gui(&mut app, |core| {
+        let list_id = crate::bridge::frame::list::GuiListId::new("library");
+
+        // ── Directory delete: `/library/music/Jazz` ──
+        // Cleared: the folder row at the deleted path, a row under it, the
+        // collection row, and an album row inside the collection.
+        let stale_folder =
+            crate::bridge::frame::list::GuiRowKey::new(format!("fsfolder:0:{SUBFOLDER}"));
+        let stale_under = crate::bridge::frame::list::GuiRowKey::new(format!("fsfolder:0:{ALBUM}"));
+        let stale_collection =
+            crate::bridge::frame::list::GuiRowKey::new(format!("collection:{SUBFOLDER}"));
+        let stale_album = crate::bridge::frame::list::GuiRowKey::new(format!(
+            "collection:{SUBFOLDER}/album:{ALBUM}"
+        ));
+        // Survives: the sibling directory `{SUBFOLDER}x` a substring match
+        // would wrongly clear.
+        let sibling_folder =
+            crate::bridge::frame::list::GuiRowKey::new(format!("fsfolder:0:{SUBFOLDER}x"));
+
+        core.gui.list_marks.set(
+            &list_id,
+            &[
+                stale_folder.clone(),
+                stale_under.clone(),
+                stale_collection.clone(),
+                stale_album.clone(),
+                sibling_folder.clone(),
+            ],
+            &[
+                stale_folder,
+                stale_under,
+                stale_collection,
+                stale_album,
+                sibling_folder.clone(),
+            ],
+        );
+
+        let changed = reconcile_filesystem_mutation(
+            &mut core.app,
+            &mut core.gui,
+            &delete_notice(&[SUBFOLDER]),
+        );
+
+        assert!(changed, "the stale marks were cleared");
+        let marks: Vec<_> = core
+            .gui
+            .list_marks
+            .lists()
+            .flat_map(|(_, marks)| marks.to_vec())
+            .collect();
+        assert_eq!(
+            marks.len(),
+            1,
+            "only the sibling directory mark survives the directory delete"
+        );
+        assert!(
+            marks.contains(&sibling_folder),
+            "the sibling directory mark survives"
+        );
+
+        // ── Track delete: `{TRACK}` ──
+        // Cleared: the track row at the deleted path.
+        let stale_track =
+            crate::bridge::frame::list::GuiRowKey::new(format!("fstrack:0:{ALBUM}|{TRACK}"));
+        // Survives: the sibling track `{TRACK} 2.flac` a substring match
+        // would wrongly clear.
+        let sibling_track =
+            crate::bridge::frame::list::GuiRowKey::new(format!("fstrack:0:{ALBUM}|{TRACK} 2.flac"));
+
+        core.gui.list_marks.set(
+            &list_id,
+            &[stale_track.clone(), sibling_track.clone()],
+            &[stale_track, sibling_track.clone()],
+        );
+
+        let changed =
+            reconcile_filesystem_mutation(&mut core.app, &mut core.gui, &delete_notice(&[TRACK]));
+
+        assert!(changed, "the stale track mark was cleared");
+        let marks: Vec<_> = core
+            .gui
+            .list_marks
+            .lists()
+            .flat_map(|(_, marks)| marks.to_vec())
+            .collect();
+        assert_eq!(
+            marks.len(),
+            1,
+            "only the sibling track mark survives the track delete"
+        );
+        assert!(
+            marks.contains(&sibling_track),
+            "the sibling track mark survives"
+        );
+    });
+}
+
 // Contract (task 4.4, design D6 step 2): the drain on `GuiCore` takes the
 // notices the core recorded, reconciles each one, and reports whether
 // anything moved so the step marks the sections that repaint.

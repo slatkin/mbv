@@ -271,19 +271,67 @@ fn clear_picks_for_delete(gui: &mut GuiClientState, deleted: &[PathBuf]) -> bool
     changed
 }
 
+/// Every path a list row key embeds, across the row key formats that name
+/// Filesystem paths: the Folders view's `fsfolder:`/`fstrack:` keys and the
+/// grouped view's `collection:`/`album:`/`track:` keys (PR 1178 review,
+/// item 1). Component-wise matching against these paths replaces substring
+/// matching, so a sibling prefix (`/music/ab` vs `/music/a`) never collides.
+fn key_embedded_paths(key: &str) -> Vec<&str> {
+    // Folders view: `fsfolder:{idx}:{dir}`.
+    if let Some(rest) = key.strip_prefix(super::filesystem_folders::FOLDER_PREFIX) {
+        return rest
+            .split_once(':')
+            .map(|(_, dir)| vec![dir])
+            .unwrap_or_default();
+    }
+    // Folders view: `fstrack:{idx}:{dir}|{track_id}`.
+    if let Some(rest) = key.strip_prefix(super::filesystem_folders::TRACK_PREFIX) {
+        return rest
+            .split_once(':')
+            .map(|(_, tail)| {
+                let (dir, track_id) = tail.split_once('|').unwrap_or((tail, ""));
+                if track_id.is_empty() {
+                    vec![dir]
+                } else {
+                    vec![dir, track_id]
+                }
+            })
+            .unwrap_or_default();
+    }
+    // Grouped view and plain keys: split the collection key from the row id,
+    // then strip the row id's own prefix.
+    let (collection_key, row_id) = super::music::row_in_collection(key);
+    let mut paths = Vec::new();
+    if !collection_key.is_empty() {
+        paths.push(collection_key);
+    } else if row_id == key && key.starts_with("collection:") {
+        // A bare collection row `collection:{path}` with no inner row id:
+        // `row_in_collection` found no split, so the whole rest is the path.
+        paths.push(&key["collection:".len()..]);
+        return paths;
+    }
+    // Strip the row id's own prefix; a `letter:` row names no path, and
+    // anything else without a recognized prefix is itself a path (a plain
+    // track path key).
+    let row_path = ["album:", "track:", "artist:service:", "artist:fallback:"]
+        .iter()
+        .find_map(|prefix| row_id.strip_prefix(prefix))
+        .unwrap_or(row_id);
+    if !row_path.starts_with("letter:") && !row_path.is_empty() {
+        paths.push(row_path);
+    }
+    paths
+}
+
 /// Clear the list marks of rows the mutation removed or moved (design D6
 /// step 2): a marked row whose key embeds a changed path is stale, because
 /// the row it named is gone or now paints under a different key. Answers
 /// whether anything changed.
 fn clear_stale_marks(gui: &mut GuiClientState, changed_paths: &[PathBuf]) -> bool {
-    let changed_strs: Vec<String> = changed_paths
-        .iter()
-        .map(|path| path.to_string_lossy().into_owned())
-        .collect();
     gui.list_marks.retain(|key| {
-        let key_str = key.as_str();
-        !changed_strs
+        let embedded = key_embedded_paths(key.as_str());
+        !changed_paths
             .iter()
-            .any(|changed| key_str.contains(changed.as_str()))
+            .any(|changed| embedded.iter().any(|path| at_or_under(path, changed)))
     })
 }

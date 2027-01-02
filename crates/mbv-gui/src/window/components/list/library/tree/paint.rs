@@ -148,12 +148,13 @@ fn under_branch(chain: &[Handed], depth: usize) -> bool {
 /// their own group (`tree-accordion-library-roots` design D5).
 /// Leading icon for a row in a Filesystem Folders view (`*:folders` list id).
 fn filesystem_folders_row_icon(list_id: &str, key: &str) -> Option<super::TreeRowIcon> {
-    if !list_id.ends_with(":folders") {
+    use crate::gui_core::{FOLDER_PREFIX, FOLDERS_LIST_SUFFIX, TRACK_PREFIX};
+    if !list_id.ends_with(FOLDERS_LIST_SUFFIX) {
         return None;
     }
-    if key.starts_with("fsfolder:") {
+    if key.starts_with(FOLDER_PREFIX) {
         Some(super::TreeRowIcon::Folder)
-    } else if key.starts_with("fstrack:") {
+    } else if key.starts_with(TRACK_PREFIX) {
         Some(super::TreeRowIcon::Music)
     } else {
         Some(super::TreeRowIcon::Unknown)

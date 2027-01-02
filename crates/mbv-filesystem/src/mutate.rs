@@ -10,6 +10,7 @@
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -46,11 +47,20 @@ fn canonicalize_added_folders(added_folders: &[PathBuf]) -> Vec<PathBuf> {
 
 /// Core containment check using pre-canonicalized `canonical_added` folders
 /// and `canonical_library`, so a batch does not re-canonicalize them per entry.
+/// `added_folders` is the raw, uncanonicalized list, checked in the dangling-
+/// symlink branch where canonicalization has already failed.
 fn verify_entry_with_canonical(
+    added_folders: &[PathBuf],
     canonical_added: &[PathBuf],
     canonical_library: &Path,
     target: &Path,
 ) -> Result<(), FilesystemError> {
+    // Row paths are absolute; a relative path resolves against the process
+    // CWD, which says nothing about library containment.
+    if !target.is_absolute() {
+        return Err(FilesystemError::OutsideLibrary);
+    }
+
     // No `..` component in the row path.
     if target
         .components()
@@ -93,6 +103,12 @@ fn verify_entry_with_canonical(
             let is_dangling_symlink =
                 fs::symlink_metadata(target).is_ok_and(|meta| meta.file_type().is_symlink());
             if is_dangling_symlink {
+                // A dangling symlink added as a library folder cannot be
+                // canonicalized, so `canonical_added` misses it; the raw list
+                // still catches a target that is or contains an added folder.
+                if added_folders.iter().any(|added| added.starts_with(target)) {
+                    return Err(FilesystemError::OutsideLibrary);
+                }
                 Ok(())
             } else {
                 Err(FilesystemError::OutsideLibrary)
@@ -112,11 +128,19 @@ pub fn verify_strictly_inside(
     added_folders: &[PathBuf],
     entry: &LibraryEntry,
 ) -> Result<(), FilesystemError> {
+    if !entry.library.is_absolute() {
+        return Err(FilesystemError::OutsideLibrary);
+    }
     let Ok(canonical_library) = fs::canonicalize(&entry.library) else {
         return Err(FilesystemError::OutsideLibrary);
     };
     let canonical_added = canonicalize_added_folders(added_folders);
-    verify_entry_with_canonical(&canonical_added, &canonical_library, &entry.path)
+    verify_entry_with_canonical(
+        added_folders,
+        &canonical_added,
+        &canonical_library,
+        &entry.path,
+    )
 }
 
 /// Whether a proposed rename name is invalid: blank, holding a path
@@ -153,11 +177,16 @@ pub fn rename_entry(
     let is_dir = fs::metadata(target).is_ok_and(|meta| meta.is_dir());
 
     let final_name = if is_dir {
-        new_name.to_owned()
+        OsString::from(new_name)
     } else {
         match target.extension() {
-            Some(ext) => format!("{new_name}.{}", ext.to_string_lossy()),
-            None => new_name.to_owned(),
+            Some(ext) => {
+                let mut name = OsString::from(new_name);
+                name.push(".");
+                name.push(ext);
+                name
+            }
+            None => OsString::from(new_name),
         }
     };
 
@@ -166,14 +195,64 @@ pub fn rename_entry(
         return Ok(target.clone());
     }
 
-    // `symlink_metadata` catches existing files, directories, and dangling
-    // symlinks at the destination.
-    if fs::symlink_metadata(&dest).is_ok() {
-        return Err(FilesystemError::AlreadyExists);
+    match rename_noreplace(target, &dest) {
+        Ok(()) => Ok(dest),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            Err(FilesystemError::AlreadyExists)
+        }
+        Err(error) => Err(FilesystemError::from(error)),
     }
+}
 
-    fs::rename(target, &dest)?;
-    Ok(dest)
+/// Rename `from` to `to` without replacing an existing destination.
+///
+/// On Linux this uses `renameat2` with `RENAME_NOREPLACE`, which atomically
+/// refuses when the destination exists, closing the check-then-act TOCTOU
+/// window between a metadata probe and `fs::rename`. Other platforms fall
+/// back to the metadata pre-check, which keeps the race but no wider than
+/// before.
+#[cfg(target_os = "linux")]
+fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let from_c = match CString::new(from.as_os_str().as_bytes()) {
+        Ok(c) => c,
+        Err(e) => return Err(io::Error::new(io::ErrorKind::InvalidInput, e)),
+    };
+    let to_c = match CString::new(to.as_os_str().as_bytes()) {
+        Ok(c) => c,
+        Err(e) => return Err(io::Error::new(io::ErrorKind::InvalidInput, e)),
+    };
+    // SAFETY: both pointers reference live `CString`s for the duration of the
+    // call; `renameat2` reads them as NUL-terminated paths and retains
+    // nothing. The dirfds are `AT_FDCWD`, so the paths resolve against the
+    // process CWD exactly as `fs::rename` does.
+    let result = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            from_c.as_ptr(),
+            libc::AT_FDCWD,
+            to_c.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+/// Fall back to a metadata pre-check on platforms without `renameat2`.
+#[cfg(not(target_os = "linux"))]
+fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    if fs::symlink_metadata(to).is_ok() {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "the destination exists",
+        ));
+    }
+    fs::rename(from, to)
 }
 
 /// Move every entry to Trash, returning a per-path outcome.
@@ -223,6 +302,9 @@ pub fn trash_entries_with(
     let canonical_added = canonicalize_added_folders(added_folders);
     let mut canonical_libraries: HashMap<&Path, PathBuf> = HashMap::new();
     for entry in entries {
+        if !entry.library.is_absolute() {
+            return Err(FilesystemError::OutsideLibrary);
+        }
         let canonical_library = match canonical_libraries.entry(entry.library.as_path()) {
             Entry::Occupied(existing) => existing.into_mut().as_path(),
             Entry::Vacant(slot) => {
@@ -232,7 +314,12 @@ pub fn trash_entries_with(
                 slot.insert(resolved).as_path()
             }
         };
-        verify_entry_with_canonical(&canonical_added, canonical_library, &entry.path)?;
+        verify_entry_with_canonical(
+            added_folders,
+            &canonical_added,
+            canonical_library,
+            &entry.path,
+        )?;
     }
 
     let mut outcome = TrashBatchOutcome {

@@ -514,3 +514,56 @@ fn trash_reports_partial_failure() {
         }
     );
 }
+
+// Contract (PR 1178 review, item 3): a dangling symlink added as a library
+// folder cannot be canonicalized, so the canonical added-folder list misses
+// it; the raw added-folder check in the dangling-symlink branch still refuses
+// a target that is that added folder, even when targeted from a parent
+// library.
+#[cfg(unix)]
+#[test]
+fn refuses_a_dangling_symlink_added_folder_targeted_from_a_parent_library() {
+    let root =
+        scratch::dir("refuses_a_dangling_symlink_added_folder_targeted_from_a_parent_library");
+    let parent = root.join("parent");
+    make_dir(&parent);
+    let dangling = parent.join("dangling");
+    symlink(&parent.join("missing"), &dangling);
+    // The dangling symlink is itself an added folder; the parent library
+    // targets it.
+    let added = vec![parent.clone(), dangling.clone()];
+    let entry = entry(&parent, &dangling);
+
+    assert_eq!(
+        verify_strictly_inside(&added, &entry),
+        Err(FilesystemError::OutsideLibrary)
+    );
+}
+
+// Contract (PR 1178 review, item 6): a relative library or target path is
+// refused up front, because it resolves against the process CWD rather than
+// naming a path inside any library.
+#[test]
+fn refuses_a_relative_library_path() {
+    let root = scratch::dir("refuses_a_relative_library_path");
+    let (library, track) = library_with_track(&root);
+    let relative_library = PathBuf::from("relative/lib");
+    let entry = entry(&relative_library, &track);
+
+    assert_eq!(
+        verify_strictly_inside(from_ref(&library), &entry),
+        Err(FilesystemError::OutsideLibrary)
+    );
+}
+
+#[test]
+fn refuses_a_relative_target_path() {
+    let root = scratch::dir("refuses_a_relative_target_path");
+    let (library, _) = library_with_track(&root);
+    let entry = entry(&library, Path::new("relative/track.flac"));
+
+    assert_eq!(
+        verify_strictly_inside(from_ref(&library), &entry),
+        Err(FilesystemError::OutsideLibrary)
+    );
+}

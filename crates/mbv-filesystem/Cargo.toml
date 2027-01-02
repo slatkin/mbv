@@ -25,5 +25,10 @@ tracing.workspace = true
 [target.'cfg(not(target_os = "android"))'.dependencies]
 trash.workspace = true
 
+# `libc::renameat2` with `RENAME_NOREPLACE` closes the rename TOCTOU window on
+# Linux; other platforms fall back to a metadata pre-check.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 rstest.workspace = true
