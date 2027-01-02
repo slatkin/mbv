@@ -724,7 +724,8 @@ provides both as a `Clock`.
 
 The stylesheet is `assets/app.css`. It imports Tailwind CSS v4 and the vendored
 shadcn and `tw-animate-css` files (MIT, in `assets/vendor/`). It scans
-`src/window` for classes, and it declares the five `@font-face` rules: the four
+`src/window` alone for classes (`source(none)` turns off Tailwind's scan of the
+whole repository, which let unrelated text change the output), and it declares the five `@font-face` rules: the four
 Lexend Deca weights that paint text, and the password-dots face, which is a
 glyph face alone. `make
 gui-css` builds `assets/app.generated.css` from it with the Tailwind standalone

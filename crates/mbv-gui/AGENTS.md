@@ -187,6 +187,8 @@ handshake refuses an Owner with an incompatible ctrl protocol version.
   `assets/app.generated.css`. Each make target that compiles the GUI
   regenerates it (`make gui-css`); commit it with the change that causes it.
   Never hand-edit the generated file.
+  Tailwind scans `src/window` alone (`source(none)` in `app.css`), so only a
+  window or stylesheet change can change it. Keep class strings in `src/window`.
 - Icons are Lucide only, drawn as inline SVG. The ellipsis is drawn by mbv:
   Blitz does not paint `text-overflow`, so a box that can overflow uses
   `Truncate`. Never use `:has()`: one invalid selector drops its whole

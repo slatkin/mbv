@@ -1,4 +1,7 @@
-@import "tailwindcss";
+/* `source(none)` stops the default scan of the whole repository: without it a
+   word in a spec, a doc, or a script adds a rule, and the committed output
+   changes with no change to the window. Only the `@source` paths count. */
+@import "tailwindcss" source(none);
 @import "./vendor/tw-animate.css";
 @import "./vendor/shadcn-svelte/tailwind.css";
 
