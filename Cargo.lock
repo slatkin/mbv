@@ -3819,6 +3819,7 @@ dependencies = [
  "mbv-daemon",
  "mbv-desktop",
  "mbv-emby-model",
+ "mbv-filesystem",
  "mbv-images",
  "mbv-queue",
  "mbv-remote-player",

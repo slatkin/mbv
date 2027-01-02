@@ -157,9 +157,19 @@ impl ArtResolver {
     }
 }
 
+/// The on-disk image-cache key for a local Filesystem track's MPRIS art.
+///
+/// Scoped to the track's library root and relative path; only ever read or
+/// written when `item.origin` matches this machine (`filesystem-playback`
+/// spec).
+#[must_use]
+pub(crate) fn filesystem_stage_cache_key(item: &mbv_queue::FilesystemQueueItem) -> String {
+    format!("stage:fs:{}:{}", item.library, item.path)
+}
+
 /// The cache reads of one item, in D8's order: an Emby item's card key, then
-/// its landscape key, else the stage entry `PlayerArtworkHandle` reads and
-/// writes.
+/// its landscape key, a local Filesystem track's stage cache entry, else the
+/// stage entry `PlayerArtworkHandle` reads and writes.
 fn cached(sources: &ArtSources, item: &QueueItem) -> Option<PathBuf> {
     if let QueueItem::Emby(emby) = item {
         // The keys the queue card projection writes under, so this lookup can
@@ -172,6 +182,12 @@ fn cached(sources: &ArtSources, item: &QueueItem) -> Option<PathBuf> {
         if let Some(path) = card.or_else(landscape) {
             return Some(path);
         }
+    }
+    if let QueueItem::Filesystem(track) = item {
+        if track.origin != mbv_filesystem::this_machine_str() {
+            return None;
+        }
+        return (sources.cache_path)(&filesystem_stage_cache_key(track));
     }
     (sources.item_path)(item)
 }
@@ -285,5 +301,45 @@ mod tests {
             resolver.resolve(&movie).as_deref(),
             Some(Path::new("/cache/movie-qb"))
         );
+    }
+
+    fn filesystem_item(origin: &str) -> QueueItem {
+        QueueItem::Filesystem(Box::new(mbv_queue::FilesystemQueueItem {
+            origin: origin.to_owned(),
+            library: "/music".to_owned(),
+            path: "Artist/Album/01.flac".to_owned(),
+            title: "Track One".to_owned(),
+            artist: "Artist".to_owned(),
+            album: "Album".to_owned(),
+            duration_secs: Some(200),
+            extension: "flac".to_owned(),
+            share: Some(mbv_queue::FilesystemShare {
+                url: "http://192.168.1.10:4242/fs/token".to_owned(),
+            }),
+        }))
+    }
+
+    /// Regression: a Filesystem track from this machine resolves MPRIS art
+    /// under its stage cache key, while a track from another machine resolves
+    /// to `None` even if a local cache entry exists.
+    #[test]
+    fn filesystem_mpris_art_resolves_for_this_machine_only() {
+        let expected_key = "stage:fs:/music:Artist/Album/01.flac";
+        let resolver = inline(ArtSources {
+            cache_path: Box::new(move |key| {
+                (key == expected_key).then(|| PathBuf::from("/cache/fs-cover"))
+            }),
+            item_path: Box::new(|_| None),
+            fetch: Box::new(|_| {}),
+        });
+
+        let local = filesystem_item(mbv_filesystem::this_machine_str());
+        assert_eq!(
+            resolver.resolve(&local).as_deref(),
+            Some(Path::new("/cache/fs-cover"))
+        );
+
+        let foreign = filesystem_item("other-machine");
+        assert_eq!(resolver.resolve(&foreign), None);
     }
 }

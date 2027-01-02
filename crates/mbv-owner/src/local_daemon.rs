@@ -259,11 +259,52 @@ fn art_resolver(artwork: &DaemonArtworkHandle) -> ArtResolver {
             cache_path: Box::new(mbv_config::image_disk_cache_path),
             item_path: Box::new(move |item| item_path.cached_path_for_item(item)),
             fetch: Box::new(move |item| {
-                let _ = fetch.fetch_for_item(item);
+                if let mbv_queue::QueueItem::Filesystem(track) = item {
+                    fetch_filesystem_mpris_art(track);
+                } else {
+                    let _ = fetch.fetch_for_item(item);
+                }
             }),
         },
         Box::new(spawn_fetch),
     )
+}
+
+/// Resolves a local Filesystem track's cover from disk (folder image in the
+/// track's folder or parent album folder for a disc sub-folder, else the
+/// track's embedded picture) and writes it into the on-disk image cache so
+/// MPRIS can publish `mpris:artUrl` without touching music folders on the poll
+/// thread. Another machine's track is never read (`filesystem-playback` spec).
+fn fetch_filesystem_mpris_art(track: &mbv_queue::FilesystemQueueItem) {
+    if track.origin != mbv_filesystem::this_machine_str() {
+        return;
+    }
+    let root = std::path::Path::new(&track.library);
+    let track_path = root.join(&track.path);
+    let Some(parent) = track_path.parent() else {
+        return;
+    };
+    let cover = mbv_filesystem::album_cover(parent, None)
+        .or_else(|| {
+            parent
+                .parent()
+                .filter(|album| album.starts_with(root) && *album != root)
+                .and_then(|album| mbv_filesystem::album_cover(album, None))
+        })
+        .or_else(|| mbv_filesystem::album_cover(parent, Some(&track_path)));
+    let Some(cover) = cover else {
+        return;
+    };
+    let bytes = match cover {
+        mbv_filesystem::Cover::File(path) => std::fs::read(&path).ok(),
+        mbv_filesystem::Cover::Embedded(path) => mbv_filesystem::embedded_picture(&path),
+    };
+    if let Some(bytes) = bytes {
+        mbv_config::write_image_disk_cache(
+            &crate::art_resolver::filesystem_stage_cache_key(track),
+            &bytes,
+        );
+    }
 }
 
 /// Runs one art fetch on its own thread, so no publisher's poll waits for a
