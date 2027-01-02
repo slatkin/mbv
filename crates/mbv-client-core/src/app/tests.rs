@@ -46,6 +46,8 @@ mod filesystem_folders;
 #[cfg(test)]
 mod filesystem_item_target;
 #[cfg(test)]
+mod filesystem_rename_delete;
+#[cfg(test)]
 mod filesystem_share;
 #[cfg(test)]
 mod filesystem_startup;
