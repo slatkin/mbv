@@ -425,6 +425,7 @@ impl AppInbox {
 
     /// The next library event, waiting at most `bound` when none is ready: the
     /// bounded read a test uses, so a broken fetch fails instead of hanging.
+    #[cfg(any(test, feature = "test"))]
     pub(in crate::app) fn recv_library_within(&mut self, bound: Duration) -> Option<LibEvent> {
         self.next_library()
             .or_else(|| self.recv_within(bound, library))
@@ -432,6 +433,7 @@ impl AppInbox {
 
     /// Wait at most `bound` for a library event, and leave it at the front of
     /// `deferred` for the next read. Returns whether one landed.
+    #[cfg(any(test, feature = "test"))]
     pub(in crate::app) fn wait_library_within(&mut self, bound: Duration) -> bool {
         let Some(event) = self.recv_library_within(bound) else {
             return false;

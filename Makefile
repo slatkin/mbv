@@ -135,9 +135,12 @@ clean-dev:
 PKG ?=
 SCOPE = $(if $(PKG),-p $(PKG),--workspace)
 
-# Typecheck and lint in one pass: clippy compiles every target it lints.
-# (CI: Lint)
+# Typecheck and lint: clippy compiles every target it lints. The first pass
+# lints the programs as `make build` and `make install` compile them: the test
+# targets of the second turn on the `test` features, which hide unused code.
+# (CI: Lint shipped build, Lint)
 checks: gui-css
+	$(CARGO) clippy $(SCOPE) -- -D warnings
 	$(CARGO) clippy $(SCOPE) --all-targets -- -D warnings
 
 format:

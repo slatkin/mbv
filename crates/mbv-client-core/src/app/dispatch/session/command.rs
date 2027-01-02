@@ -13,9 +13,6 @@ impl App {
         self.sessions_load_starts = self.sessions_load_starts.saturating_add(1);
     }
 
-    #[cfg(not(any(test, feature = "test")))]
-    fn note_sessions_load_start(&mut self) {}
-
     pub fn spawn_sessions_load(&mut self) {
         if self.sessions_loading {
             return;
@@ -27,6 +24,7 @@ impl App {
             self.sessions_loading = false;
             return;
         };
+        #[cfg(any(test, feature = "test"))]
         self.note_sessions_load_start();
         let tx = self.inbox.sessions_sender();
         std::thread::spawn(move || match client.get_sessions() {

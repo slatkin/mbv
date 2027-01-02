@@ -5,9 +5,9 @@ mod opds;
 mod snapcast;
 mod subsonic;
 
-pub(in crate::app) use self::audiobookshelf::{
-    AudiobookshelfCatalogOutcome, start_audiobookshelf_shelves,
-};
+#[cfg(any(test, feature = "test"))]
+pub(in crate::app) use self::audiobookshelf::AudiobookshelfCatalogOutcome;
+pub(in crate::app) use self::audiobookshelf::start_audiobookshelf_shelves;
 pub use self::emby::Completion;
 pub use self::snapcast::SnapcastValidatedCandidate;
 

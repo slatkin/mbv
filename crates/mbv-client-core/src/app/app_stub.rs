@@ -8,6 +8,7 @@
 //! dependent crate's dev-dependency can enable the `test` feature for it;
 //! the shipped builds never compile it.
 
+#[cfg(any(test, feature = "test"))]
 use crate::app::inbox::LinkId;
 #[cfg(any(test, feature = "test"))]
 use crate::app::state::link_events::LinkEventSender;

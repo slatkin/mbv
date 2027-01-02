@@ -110,6 +110,11 @@ jobs:
       - name: EditorConfig
         run: editorconfig-checker
 
+      # The programs as they ship: `--all-targets` below turns on the `test`
+      # features, which hide code that only tests use.
+      - name: Lint shipped build
+        run: cargo clippy --workspace -- -D warnings
+
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
 
