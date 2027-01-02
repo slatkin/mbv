@@ -11,20 +11,6 @@ use super::overlay::GuiOverlay;
 use super::state::GuiClientState;
 use crate::gui_core::GuiCore;
 
-/// Whether a proposed rename name is invalid: blank, holding a path
-/// separator or a NUL, or naming the `.` or `..` directory entries — the
-/// same rule the disk seam and `App::spawn_rename_filesystem_item` apply,
-/// checked here so a refused name keeps the dialog open instead of closing
-/// it behind an error toast.
-fn rename_name_invalid(name: &str) -> bool {
-    name.trim().is_empty()
-        || name.contains('/')
-        || name.contains('\\')
-        || name.contains('\0')
-        || name == "."
-        || name == ".."
-}
-
 /// Open the window-modal rename dialog over `target` on the GUI Client state
 /// (design D5). The open replaces any open non-modal overlay — the row menu a
 /// Rename entry was chosen from above all — and a modal keeps its slot: the
@@ -50,15 +36,8 @@ pub(crate) fn open_rename_filesystem_overlay(
 }
 
 impl GuiCore {
-    /// Open the window-modal rename dialog over `target` (design D5). The
-    /// open replaces any open non-modal overlay — the row menu a Rename
-    /// entry was chosen from above all — and a modal keeps its slot: the
-    /// daemon-lost dialog blocks every other input until a choice runs, and
-    /// the shared confirmation holds an action that a silent replace would
-    /// drop unanswered, so neither yields to the rename. Each open mints a
-    /// fresh `request_id`, which the dialog's commit and cancel answers
-    /// name, so an answer a closed dialog sent late drops against a later
-    /// dialog instead of renaming its target.
+    /// Open the window-modal rename dialog over `target`; see
+    /// [`open_rename_filesystem_overlay`] for the open's rules.
     pub fn open_gui_rename_filesystem(&mut self, target: FilesystemItemTarget) {
         open_rename_filesystem_overlay(&mut self.gui, target);
     }
@@ -82,7 +61,7 @@ impl GuiCore {
             self.gui.overlay = None;
             return;
         }
-        if rename_name_invalid(&name) {
+        if mbv_client_core::rename_name_invalid(&name) {
             self.app
                 .flash("Invalid name".to_string(), ToastSeverity::Error);
             return;

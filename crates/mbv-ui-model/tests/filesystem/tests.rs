@@ -21,36 +21,31 @@ fn file_target(path: &str) -> FilesystemItemTarget {
 
 /// A file's editable name is its stem and keeps no extension; a sub-folder's
 /// editable name is its whole name, dots included, and never has an
-/// extension. The display name is the full file name for both kinds.
+/// extension.
 #[rstest]
 #[case::file_with_extension(
     file_target("/music/De La Soul/First Album/1-01 One.flac"),
     "1-01 One",
-    Some("flac"),
-    "1-01 One.flac"
+    Some("flac")
 )]
-#[case::file_without_extension(file_target("/music/README"), "README", None, "README")]
+#[case::file_without_extension(file_target("/music/README"), "README", None)]
 #[case::directory(
     target("/music/De La Soul/First Album", FilesystemEntryKind::Directory),
     "First Album",
-    None,
-    "First Album"
+    None
 )]
 #[case::directory_with_dot(
     target("/music/De La Soul/First.Album", FilesystemEntryKind::Directory),
     "First.Album",
-    None,
-    "First.Album"
+    None
 )]
 fn name_and_extension_follow_the_entry_kind(
     #[case] target: FilesystemItemTarget,
     #[case] editable_name: &str,
     #[case] extension: Option<&str>,
-    #[case] display_name: &str,
 ) {
     assert_eq!(target.editable_name(), editable_name);
     assert_eq!(target.extension().as_deref(), extension);
-    assert_eq!(target.display_name(), display_name);
 }
 
 /// A Filesystem delete is a bulk action only when it carries more than one

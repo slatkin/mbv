@@ -585,35 +585,45 @@ fn music_entries(
     dest: MusicDestination,
     target: &MusicRowTarget,
 ) -> Vec<ContextMenuEntry> {
-    use mbv_ui_model::filesystem::FilesystemEntryKind;
     let mut entries = vec![music_entry(music_play_label(target), ContextAction::Play)];
     if !matches!(target, MusicRowTarget::Track { .. }) {
         entries.push(music_entry("Shuffle", ContextAction::ShuffleMusicRow));
     }
     entries.push(music_entry("Enqueue", ContextAction::Enqueue));
-    let fs_target = (dest.service == mbv_music_model::MusicService::Filesystem)
-        .then(|| {
-            let library = super::item_actions::music_row_destination(app, gui, dest, target)
-                .library_ref(app)?;
-            let (path, kind) = match target {
-                MusicRowTarget::Album(id) => (id, FilesystemEntryKind::Directory),
-                MusicRowTarget::Track { track_id, .. } => (track_id, FilesystemEntryKind::File),
-                MusicRowTarget::Artist(_) => return None,
-            };
-            app.filesystem_item_target(&library.library_id, path, kind)
-        })
-        .flatten();
+    let fs_target = music_row_filesystem_target(app, gui, dest, target);
     if let Some(fs_target) = fs_target {
-        entries.push(music_entry(
-            "Rename",
-            ContextAction::FilesystemRename(fs_target.clone()),
-        ));
-        entries.push(music_entry(
-            "Delete",
-            ContextAction::FilesystemDelete(vec![fs_target]),
-        ));
+        entries.extend(
+            mbv_ui_model::context_menu::filesystem_rename_delete_entries(
+                &fs_target, "Rename", "Delete",
+            ),
+        );
     }
     entries
+}
+
+/// The eligibility-gate target a Music row of a Filesystem destination
+/// resolves to, or `None` when the row is ineligible (a non-Filesystem
+/// destination, an artist row, or a target the gate refuses) (change
+/// `filesystem-item-rename-delete`): the owning member library decides the
+/// library root, and an album maps to its directory, a track to its file.
+pub(super) fn music_row_filesystem_target(
+    app: &App,
+    gui: &GuiClientState,
+    dest: MusicDestination,
+    target: &MusicRowTarget,
+) -> Option<mbv_ui_model::filesystem::FilesystemItemTarget> {
+    use mbv_ui_model::filesystem::FilesystemEntryKind;
+    if dest.service != mbv_music_model::MusicService::Filesystem {
+        return None;
+    }
+    let library =
+        super::item_actions::music_row_destination(app, gui, dest, target).library_ref(app)?;
+    let (path, kind) = match target {
+        MusicRowTarget::Album(id) => (id, FilesystemEntryKind::Directory),
+        MusicRowTarget::Track { track_id, .. } => (track_id, FilesystemEntryKind::File),
+        MusicRowTarget::Artist(_) => return None,
+    };
+    app.filesystem_item_target(&library.library_id, path, kind)
 }
 
 /// The Play entry's label: an album row keeps the pre-seam album menu's Play

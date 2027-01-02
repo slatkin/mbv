@@ -49,13 +49,6 @@ const HERO_ACTIONS: [(&str, &str); 3] = [
     (HERO_ENQUEUE, "Enqueue"),
 ];
 
-/// The labels the Hero's own action buttons already send (change
-/// `filesystem-item-rename-delete`, task 4.1, design D4 item 2): the
-/// More-actions entries whose labels match drop at mint time, so the menu
-/// names only what no button offers — a sub-folder shows Rename and Delete,
-/// while a library root shows none.
-const HERO_BUTTON_LABELS: [&str; 4] = ["Play", "Play All", "Shuffle", "Enqueue"];
-
 const FOLDER_PREFIX: &str = "fsfolder:";
 const TRACK_PREFIX: &str = "fstrack:";
 
@@ -518,16 +511,9 @@ fn hero_actions() -> Vec<GuiHeroActionFrame> {
 /// ones the Hero's action buttons already send, so a sub-folder shows Rename
 /// and Delete while a library root shows none.
 fn hero_menu(core: &mut GuiCore, pick: &FilesystemFolderPick) -> Vec<GuiHeroMenuEntryFrame> {
-    core.gui_filesystem_folder_menu(pick.library_idx, &pick.dir)
-        .iter()
-        .filter(|entry| !HERO_BUTTON_LABELS.contains(&entry.label.as_str()))
-        .map(|entry| GuiHeroMenuEntryFrame {
-            label: entry.label.clone(),
-            key_hint: entry.key_hint.clone(),
-            index: entry.index,
-            destructive: entry.destructive,
-        })
-        .collect()
+    super::neutral_common::hero_menu_entries(
+        &core.gui_filesystem_folder_menu(pick.library_idx, &pick.dir),
+    )
 }
 
 /// Resolve a list act while a Filesystem destination is in plain folder view.

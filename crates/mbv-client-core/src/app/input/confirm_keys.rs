@@ -106,12 +106,7 @@ impl App {
                 path: PathBuf::from(&target.path),
             });
         }
-        let added_folders: Vec<PathBuf> = self
-            .filesystem_runtime
-            .folders
-            .iter()
-            .map(|folder| folder.path.clone())
-            .collect();
+        let added_folders = self.filesystem_added_folders();
         let generation = self.filesystem_runtime.gate.generation();
         let reads = self.filesystem_music.reads();
         let tx = self.inbox.library_sender();

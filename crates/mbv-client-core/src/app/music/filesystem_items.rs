@@ -104,7 +104,7 @@ impl App {
     /// design D3): the containment check inside `mbv_filesystem` refuses a
     /// target that is, or contains, any added folder, so the list is the whole
     /// configured set and not only the readable one.
-    fn filesystem_added_folders(&self) -> Vec<PathBuf> {
+    pub(in crate::app) fn filesystem_added_folders(&self) -> Vec<PathBuf> {
         self.filesystem_runtime
             .folders
             .iter()
@@ -136,19 +136,9 @@ impl App {
         // Count each outermost path once for the display message: a folder and
         // a track inside it move as one Trash operation, as the batch dedup in
         // `mbv_filesystem::trash_entries_with` does.
-        let mut by_depth: Vec<&FilesystemItemTarget> = eligible.iter().collect();
-        by_depth.sort_by_key(|target| Path::new(&target.path).components().count());
-        let mut outermost: Vec<&FilesystemItemTarget> = Vec::new();
-        for target in by_depth {
-            if outermost
-                .iter()
-                .any(|kept| Path::new(&target.path).starts_with(Path::new(&kept.path)))
-            {
-                continue;
-            }
-            outermost.push(target);
-        }
-        let count = outermost.len();
+        let count =
+            mbv_filesystem::outermost_path_indices(&eligible, |target| Path::new(&target.path))
+                .len();
         let message = format!(
             "Move {} item{} to Trash?",
             count,
@@ -177,13 +167,7 @@ impl App {
     pub fn spawn_rename_filesystem_item(&mut self, target: FilesystemItemTarget, new_name: String) {
         // Lightweight name validation up front, matching the disk seam's own
         // check, so an invalid draft never reaches a worker thread.
-        if new_name.trim().is_empty()
-            || new_name.contains('/')
-            || new_name.contains('\\')
-            || new_name.contains('\0')
-            || new_name == "."
-            || new_name == ".."
-        {
+        if mbv_filesystem::rename_name_invalid(&new_name) {
             self.flash("Invalid name".to_string(), ToastSeverity::Error);
             return;
         }

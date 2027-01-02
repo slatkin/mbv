@@ -38,8 +38,8 @@ pub use music::{
 #[cfg(not(target_os = "android"))]
 #[doc(inline)]
 pub use mutate::{
-    LibraryEntry, TrashBatchOutcome, rename_entry, trash_entries, trash_entries_with,
-    verify_strictly_inside,
+    LibraryEntry, TrashBatchOutcome, outermost_path_indices, rename_entry, rename_name_invalid,
+    trash_entries, trash_entries_with, verify_strictly_inside,
 };
 #[doc(inline)]
 pub use play::{PlayTarget, canonical_folders, play_target, play_target_in_canonical};

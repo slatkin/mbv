@@ -102,6 +102,18 @@ pub fn verify_strictly_inside(
     }
 }
 
+/// Whether a proposed rename name is invalid: blank, holding a path
+/// separator or a NUL, or naming the `.` or `..` directory entries.
+#[must_use]
+pub fn rename_name_invalid(name: &str) -> bool {
+    name.trim().is_empty()
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains('\0')
+        || name == "."
+        || name == ".."
+}
+
 /// Rename one item inside its library, preserving a file's extension.
 ///
 /// Returns the destination path (the original row path with the new file
@@ -113,14 +125,7 @@ pub fn rename_entry(
 ) -> Result<PathBuf, FilesystemError> {
     let target = &entry.path;
 
-    // Validate the new name.
-    if new_name.trim().is_empty()
-        || new_name.contains('/')
-        || new_name.contains('\\')
-        || new_name.contains('\0')
-        || new_name == "."
-        || new_name == ".."
-    {
+    if rename_name_invalid(new_name) {
         return Err(FilesystemError::InvalidName);
     }
 
@@ -168,6 +173,28 @@ pub fn trash_entries(
     })
 }
 
+/// The indices of the outermost paths among `items`: sort shortest-first and
+/// skip any path inside an already-kept ancestor, so a folder and a track
+/// inside it count as one item.
+#[must_use]
+pub fn outermost_path_indices<T>(items: &[T], path_of: impl Fn(&T) -> &Path) -> Vec<usize> {
+    let mut by_depth: Vec<usize> = (0..items.len()).collect();
+    by_depth.sort_by_key(|&index| path_of(&items[index]).components().count());
+
+    let mut outermost: Vec<usize> = Vec::new();
+    for index in by_depth {
+        let path = path_of(&items[index]);
+        if outermost
+            .iter()
+            .any(|&kept| path.starts_with(path_of(&items[kept])))
+        {
+            continue;
+        }
+        outermost.push(index);
+    }
+    outermost
+}
+
 /// The testable seam behind `trash_entries`: the delete is injected.
 pub fn trash_entries_with(
     added_folders: &[PathBuf],
@@ -179,27 +206,12 @@ pub fn trash_entries_with(
         verify_strictly_inside(added_folders, entry)?;
     }
 
-    // Deduplicate nested paths on the original row paths: sort shortest-first
-    // and skip any target inside an already-kept ancestor.
-    let mut by_depth: Vec<&LibraryEntry> = entries.iter().collect();
-    by_depth.sort_by_key(|entry| entry.path.components().count());
-
-    let mut outermost: Vec<&LibraryEntry> = Vec::new();
-    for entry in by_depth {
-        if outermost
-            .iter()
-            .any(|kept| entry.path.starts_with(&kept.path))
-        {
-            continue;
-        }
-        outermost.push(entry);
-    }
-
     let mut outcome = TrashBatchOutcome {
         trashed: Vec::new(),
         failed: Vec::new(),
     };
-    for entry in outermost {
+    for &index in &outermost_path_indices(entries, |entry| &entry.path) {
+        let entry = &entries[index];
         match delete_fn(&entry.path) {
             Ok(()) => outcome.trashed.push(entry.path.clone()),
             Err(error) => outcome.failed.push((entry.path.clone(), error)),

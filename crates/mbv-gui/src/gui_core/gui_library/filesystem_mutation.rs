@@ -276,10 +276,14 @@ fn clear_picks_for_delete(gui: &mut GuiClientState, deleted: &[PathBuf]) -> bool
 /// the row it named is gone or now paints under a different key. Answers
 /// whether anything changed.
 fn clear_stale_marks(gui: &mut GuiClientState, changed_paths: &[PathBuf]) -> bool {
+    let changed_strs: Vec<String> = changed_paths
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
     gui.list_marks.retain(|key| {
         let key_str = key.as_str();
-        !changed_paths
+        !changed_strs
             .iter()
-            .any(|changed| key_str.contains(changed.to_string_lossy().as_ref()))
+            .any(|changed| key_str.contains(changed.as_str()))
     })
 }

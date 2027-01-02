@@ -234,16 +234,7 @@ fn filesystem_row_target(
             None => app.filesystem_item_target(library_root, dir, FilesystemEntryKind::Directory),
         },
         FilesystemSelectionRow::Music { dest, target } => {
-            let library = crate::gui_core::gui_library::item_actions::music_row_destination(
-                app, gui, *dest, target,
-            )
-            .library_ref(app)?;
-            let (path, kind) = match target {
-                MusicRowTarget::Album(id) => (id, FilesystemEntryKind::Directory),
-                MusicRowTarget::Track { track_id, .. } => (track_id, FilesystemEntryKind::File),
-                MusicRowTarget::Artist(_) => return None,
-            };
-            app.filesystem_item_target(&library.library_id, path, kind)
+            super::music_row_filesystem_target(app, gui, *dest, target)
         }
     }
 }
@@ -330,15 +321,16 @@ pub(super) fn run_selection_menu_entry(
     app.execute_context_action_with_stores(Some(action), None, Some(gui));
 }
 
-/// Play one Filesystem multi-selection row (change
+/// Run one Filesystem multi-selection row (change
 /// `filesystem-item-rename-delete`, task 4.3, design D4 item 6): a Folders-view
-/// row runs the folder play path, and a Grouped-view Music row runs the Music
-/// seam's play.
-fn play_filesystem_selection_row(
+/// row runs the folder play or enqueue path, and a Grouped-view Music row runs
+/// the Music seam's play or enqueue. `shuffle` is `Some(shuffle)` to play and
+/// `None` to enqueue.
+fn run_filesystem_selection_row(
     app: &mut App,
     gui: &GuiClientState,
     row: &FilesystemSelectionRow,
-    shuffle: bool,
+    shuffle: Option<bool>,
 ) {
     match row {
         FilesystemSelectionRow::Folder {
@@ -347,47 +339,28 @@ fn play_filesystem_selection_row(
             dir,
             track_id,
         } => {
-            let library = mbv_music_model::MusicLibraryRef {
-                service: dest.service,
-                library_id: library_root.clone(),
-            };
-            app.play_filesystem_folder(&library, dir, track_id.as_deref(), shuffle);
+            let library = super::filesystem::filesystem_folder_library_ref(dest, library_root);
+            match shuffle {
+                Some(shuffle) => {
+                    app.play_filesystem_folder(&library, dir, track_id.as_deref(), shuffle);
+                }
+                None => {
+                    app.enqueue_filesystem_folder(&library, dir, track_id.as_deref(), false, None);
+                }
+            }
         }
-        FilesystemSelectionRow::Music { dest, target } => {
-            crate::gui_core::gui_library::item_actions::play_music_row(
-                app, gui, *dest, target, shuffle,
-            );
-        }
-    }
-}
-
-/// Enqueue one Filesystem multi-selection row (change
-/// `filesystem-item-rename-delete`, task 4.3, design D4 item 6): a Folders-view
-/// row runs the folder enqueue path, and a Grouped-view Music row runs the
-/// Music seam's enqueue.
-fn enqueue_filesystem_selection_row(
-    app: &mut App,
-    gui: &GuiClientState,
-    row: &FilesystemSelectionRow,
-) {
-    match row {
-        FilesystemSelectionRow::Folder {
-            dest,
-            library_root,
-            dir,
-            track_id,
-        } => {
-            let library = mbv_music_model::MusicLibraryRef {
-                service: dest.service,
-                library_id: library_root.clone(),
-            };
-            app.enqueue_filesystem_folder(&library, dir, track_id.as_deref(), false, None);
-        }
-        FilesystemSelectionRow::Music { dest, target } => {
-            crate::gui_core::gui_library::item_actions::enqueue_music_row(
-                app, gui, *dest, target, None,
-            );
-        }
+        FilesystemSelectionRow::Music { dest, target } => match shuffle {
+            Some(shuffle) => {
+                crate::gui_core::gui_library::item_actions::play_music_row(
+                    app, gui, *dest, target, shuffle,
+                );
+            }
+            None => {
+                crate::gui_core::gui_library::item_actions::enqueue_music_row(
+                    app, gui, *dest, target, None,
+                );
+            }
+        },
     }
 }
 
@@ -413,15 +386,15 @@ fn run_filesystem_selection_entry(
             }
             let mut rows = rows.into_iter();
             if let Some(first) = rows.next() {
-                play_filesystem_selection_row(app, gui, first, shuffle);
+                run_filesystem_selection_row(app, gui, first, Some(shuffle));
             }
             for row in rows {
-                enqueue_filesystem_selection_row(app, gui, row);
+                run_filesystem_selection_row(app, gui, row, None);
             }
         }
         ContextAction::Enqueue => {
             for row in rows {
-                enqueue_filesystem_selection_row(app, gui, row);
+                run_filesystem_selection_row(app, gui, row, None);
             }
         }
         _ => {}

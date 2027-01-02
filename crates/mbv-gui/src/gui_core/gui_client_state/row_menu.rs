@@ -103,16 +103,13 @@ impl GuiCore {
         if let Some(QueueItem::Filesystem(track)) = self.app.displayed_queue().item_at(index)
             && let Some(target) = self.app.filesystem_item_target_for_queue_item(track)
         {
-            entries.push(ContextMenuEntry {
-                label: "Rename file",
-                action: Some(ContextAction::FilesystemRename(target.clone())),
-                key_hint: None,
-            });
-            entries.push(ContextMenuEntry {
-                label: "Delete file",
-                action: Some(ContextAction::FilesystemDelete(vec![target])),
-                key_hint: None,
-            });
+            entries.extend(
+                mbv_ui_model::context_menu::filesystem_rename_delete_entries(
+                    &target,
+                    "Rename file",
+                    "Delete file",
+                ),
+            );
         }
         // The clear entry names the whole queue, not the row: the same
         // prompt the `c` chord raises (`App::request_clear_queue`). An

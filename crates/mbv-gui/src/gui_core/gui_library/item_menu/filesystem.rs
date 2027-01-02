@@ -36,6 +36,19 @@ pub(crate) fn run_filesystem_context_action(
     }
 }
 
+/// The `MusicLibraryRef` a Filesystem folder row names (change
+/// `filesystem-item-rename-delete`): the row's own member library, so the
+/// fetch never reads the tab the window shows last.
+pub(super) fn filesystem_folder_library_ref(
+    dest: &crate::gui_core::gui_library::tabs::MusicDestination,
+    library_root: &str,
+) -> mbv_music_model::MusicLibraryRef {
+    mbv_music_model::MusicLibraryRef {
+        service: dest.service,
+        library_id: library_root.to_owned(),
+    }
+}
+
 /// Run a Filesystem Folders-view row's playback entry (change
 /// `filesystem-item-rename-delete`, task 4.1, design D4 item 7): Play and
 /// Shuffle run the folder play path (Shuffle with shuffle on), and Enqueue
@@ -55,10 +68,7 @@ pub(super) fn run_filesystem_folder_playback(
     else {
         return;
     };
-    let library = mbv_music_model::MusicLibraryRef {
-        service: dest.service,
-        library_id: library_root.clone(),
-    };
+    let library = filesystem_folder_library_ref(dest, library_root);
     match action {
         ContextAction::Play => {
             app.play_filesystem_folder(&library, dir, track_id.as_deref(), false);
@@ -98,14 +108,11 @@ pub(super) fn filesystem_folder_entries(
         app.filesystem_item_target(library_root, dir, FilesystemEntryKind::Directory)
     };
     if let Some(target) = target {
-        entries.push(music_entry(
-            "Rename",
-            ContextAction::FilesystemRename(target.clone()),
-        ));
-        entries.push(music_entry(
-            "Delete",
-            ContextAction::FilesystemDelete(vec![target]),
-        ));
+        entries.extend(
+            mbv_ui_model::context_menu::filesystem_rename_delete_entries(
+                &target, "Rename", "Delete",
+            ),
+        );
     }
     entries
 }
@@ -123,14 +130,11 @@ pub(super) fn filesystem_home_entries(
         music_entry("Enqueue", ContextAction::Enqueue),
     ];
     if let Some(target) = app.filesystem_item_target_for_queue_item(track) {
-        entries.push(music_entry(
-            "Rename",
-            ContextAction::FilesystemRename(target.clone()),
-        ));
-        entries.push(music_entry(
-            "Delete",
-            ContextAction::FilesystemDelete(vec![target]),
-        ));
+        entries.extend(
+            mbv_ui_model::context_menu::filesystem_rename_delete_entries(
+                &target, "Rename", "Delete",
+            ),
+        );
     }
     entries
 }

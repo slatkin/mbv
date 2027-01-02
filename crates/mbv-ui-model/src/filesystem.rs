@@ -51,14 +51,4 @@ impl FilesystemItemTarget {
             FilesystemEntryKind::Directory => None,
         }
     }
-
-    /// The item's full file name as UTF-8 (a file keeps its extension),
-    /// falling back to the full path when the path has no final component.
-    #[must_use]
-    pub fn display_name(&self) -> String {
-        Path::new(&self.path).file_name().map_or_else(
-            || self.path.clone(),
-            |name| name.to_string_lossy().into_owned(),
-        )
-    }
 }

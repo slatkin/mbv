@@ -320,6 +320,29 @@ pub struct ContextMenuEntry {
     pub key_hint: Option<&'static str>,
 }
 
+/// The Rename and Delete entries one Filesystem target offers, with the labels
+/// the surface paints (change `filesystem-item-rename-delete`): every menu
+/// that offers both builds the same pair, so one helper mints it.
+#[must_use]
+pub fn filesystem_rename_delete_entries(
+    target: &FilesystemItemTarget,
+    rename_label: &'static str,
+    delete_label: &'static str,
+) -> [ContextMenuEntry; 2] {
+    [
+        ContextMenuEntry {
+            label: rename_label,
+            action: Some(ContextAction::FilesystemRename(target.clone())),
+            key_hint: None,
+        },
+        ContextMenuEntry {
+            label: delete_label,
+            action: Some(ContextAction::FilesystemDelete(vec![target.clone()])),
+            key_hint: None,
+        },
+    ]
+}
+
 #[must_use]
 pub fn is_bulk_action(action: Option<&ContextAction>) -> bool {
     match action {
