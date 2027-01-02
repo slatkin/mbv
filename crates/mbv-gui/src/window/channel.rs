@@ -211,6 +211,25 @@ impl CoreLink {
         self.push(CoreInput::Summary(intent), "summary");
     }
 
+    /// The rename dialog's commit answer (change
+    /// `filesystem-item-rename-delete`, task 3.1, design D5): the name the
+    /// field holds and the dialog's request id, so a stale commit drops.
+    pub fn commit_filesystem_rename(&self, request_id: u64, name: String) {
+        self.push(
+            CoreInput::CommitFilesystemRename { request_id, name },
+            "commit_filesystem_rename",
+        );
+    }
+
+    /// The rename dialog's cancel answer (design D5): the dialog's request id,
+    /// so a stale cancel drops.
+    pub fn cancel_filesystem_rename(&self, request_id: u64) {
+        self.push(
+            CoreInput::CancelFilesystemRename { request_id },
+            "cancel_filesystem_rename",
+        );
+    }
+
     /// One pointer act (design D8): the component sends the semantic target
     /// it painted and the gesture, never a point.
     pub fn pointer_act(&self, act: GuiPointerAct) {

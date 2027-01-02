@@ -307,6 +307,20 @@ impl CoreThread {
                 CoreInput::List(intent) => self.accept_list(&intent, outcome),
                 CoreInput::Hero(intent) => self.accept_hero(&intent, outcome),
                 CoreInput::Summary(intent) => self.accept_summary(&intent, outcome),
+                CoreInput::CommitFilesystemRename { request_id, name } => {
+                    // The rename dialog's commit (design D5): the core
+                    // validates the name and runs the rename, closes the
+                    // dialog as a no-op, or keeps it open behind an error
+                    // toast; the overlay and toast sections mark.
+                    self.mark_gated_change(outcome);
+                    self.core.commit_gui_filesystem_rename(request_id, name);
+                }
+                CoreInput::CancelFilesystemRename { request_id } => {
+                    // The rename dialog's cancel (design D5): a matching
+                    // request id closes the dialog, a stale one drops.
+                    self.mark_gated_change(outcome);
+                    self.core.cancel_gui_filesystem_rename(request_id);
+                }
                 CoreInput::PointerAct(act) => {
                     // The pointer act (design D8, row 10.4): the component names the
                     // semantic target it painted and the gesture that landed on it,

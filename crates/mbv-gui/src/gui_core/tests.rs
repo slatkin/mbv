@@ -46,4 +46,5 @@ mod gui_settings_filesystem;
 mod gui_settings_subsonic;
 mod gui_snapcast;
 mod named_queue_controls;
+mod rename_filesystem;
 mod row_menu;

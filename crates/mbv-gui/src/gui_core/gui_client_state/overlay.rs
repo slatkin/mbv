@@ -8,6 +8,7 @@ use mbv_ui_model::confirm::ConfirmAction;
 use mbv_ui_model::confirm::ConfirmModal;
 use mbv_ui_model::context_menu::ContextMenuEntry;
 use mbv_ui_model::daemon_lost::DaemonLostModal;
+use mbv_ui_model::filesystem::FilesystemItemTarget;
 use mbv_ui_msg::{Key, KeyEvent, KeyModifiers, TrackChipKind};
 
 use super::confirm::confirm_button_key;
@@ -132,6 +133,14 @@ pub(crate) enum GuiOverlay {
     /// The Queue chooser (gui-named-queues design D8): the dropdown that
     /// picks which queue the Queue panel shows.
     QueueChooser(QueueChooserState),
+    /// The window-modal Filesystem rename dialog (change
+    /// `filesystem-item-rename-delete`, task 3.1, design D5): the target it
+    /// renames and the request id its commit and cancel answers name, so an
+    /// answer a closed dialog sent late drops against a later dialog.
+    RenameFilesystem {
+        request_id: u64,
+        target: FilesystemItemTarget,
+    },
     /// The shared confirmation modal (`App::ask_confirm` raised it): the
     /// same `ConfirmModal` the TUI's mounted Confirm component holds. The
     /// overlay owns the keyboard while it is up, and its buttons report
@@ -430,6 +439,14 @@ impl GuiCore {
                 facts.volume,
             ),
             GuiOverlay::QueueChooser(chooser) => chooser.apply_key(key, &facts.queue_entries),
+            // The rename dialog dismisses on Esc and swallows every other
+            // chord: its text editing belongs to the window's field, and a
+            // chord that ever reaches the core runs no shortcut beneath it
+            // (design D5).
+            GuiOverlay::RenameFilesystem { .. } => match key.code {
+                Key::Esc if key.modifiers.is_empty() => OverlayKeyOutcome::Dismiss,
+                _ => OverlayKeyOutcome::Consumed,
+            },
             // The shared confirmation modal's key rules: Enter accepts and
             // Esc cancels — the TUI's Confirm component (`confirm_intent_for_key`)
             // rule for rule. Every other chord is consumed and the modal
@@ -516,9 +533,12 @@ impl GuiCore {
         };
         match overlay {
             // The row menu clamps against its own entries, the player menu has
-            // one, and the modal binds only its own answer chords, so none of
-            // the three reads a choice list here.
-            GuiOverlay::RowMenu(_) | GuiOverlay::PlayerMenu(_) | GuiOverlay::Confirm(_) => {}
+            // one, and the modals bind only their own answer chords, so none
+            // of them reads a choice list here.
+            GuiOverlay::RowMenu(_)
+            | GuiOverlay::PlayerMenu(_)
+            | GuiOverlay::Confirm(_)
+            | GuiOverlay::RenameFilesystem { .. } => {}
             GuiOverlay::TrackPopover(popover) => {
                 facts.choices = self
                     .track_chip_popover_choices(popover.chip)
@@ -618,8 +638,11 @@ impl GuiCore {
             }
             // The Speaker dropdown's Enter executes no row index: its key
             // rules choose a device directly (`ChooseDevice`), and Enter on
-            // the volume or mute row does nothing.
-            GuiOverlay::SpeakerDropdown(_) => {}
+            // the volume or mute row does nothing. The rename dialog executes
+            // no entry index either: its commit and cancel arrive as their
+            // own core inputs, and its key rules dismiss or consume every
+            // chord, so no path reaches this arm.
+            GuiOverlay::SpeakerDropdown(_) | GuiOverlay::RenameFilesystem { .. } => {}
             // A confirm button's press runs the same execution the button's
             // key hint applies: resolve the hint to its chord and answer
             // through the shared confirm dispatcher, then close the modal.

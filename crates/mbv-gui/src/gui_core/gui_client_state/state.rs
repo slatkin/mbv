@@ -347,6 +347,11 @@ pub struct GuiClientState {
     pub(crate) ui_reset_epoch: u64,
     /// Monotonic counter minting ids for "Find in Library" reveal requests.
     pub(crate) find_nonce: u64,
+    /// Monotonic counter minting the request id of each window-modal
+    /// Filesystem rename dialog (change `filesystem-item-rename-delete`,
+    /// design D5): a commit or cancel names the id its dialog opened under,
+    /// so an answer a closed dialog sent late names no open dialog.
+    pub(crate) rename_nonce: u64,
     /// Monotonic counter bumped whenever a Find in Library request asks the
     /// window to surface the Library panel (Pinned Queue -> Full, Mini Queue -> Library).
     pub(crate) find_panel_reveal: u64,
@@ -503,6 +508,7 @@ impl GuiClientState {
             pin: HeldPin::default(),
             ui_reset_epoch: 0,
             find_nonce: 0,
+            rename_nonce: 0,
             find_panel_reveal: 0,
             search_reset_epoch: 0,
             find_clear_filter_id: 0,

@@ -21,6 +21,7 @@ mod projection;
 mod queue_chooser;
 mod queue_controls;
 mod rail_pins;
+mod rename_filesystem;
 mod row_menu;
 mod speaker;
 mod state;
