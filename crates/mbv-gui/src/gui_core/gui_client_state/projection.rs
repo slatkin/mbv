@@ -287,7 +287,8 @@ impl GuiCore {
                             Some(
                                 ContextAction::RemoveFromQueue(_)
                                     | ContextAction::RemoveSelection(_)
-                                    | ContextAction::ClearQueue,
+                                    | ContextAction::ClearQueue
+                                    | ContextAction::FilesystemDelete(_),
                             )
                         ),
                     })
