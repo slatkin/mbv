@@ -37,6 +37,7 @@ fn root_row(inset: WellInset, name: &str) -> ListRow<GuiRowKey, TreeExtra> {
             well: None,
             inset,
             under_branch: false,
+            icon: None,
         },
     )
 }
@@ -132,6 +133,7 @@ fn branch_row() -> ListRow<GuiRowKey, TreeExtra> {
             well: Some(WellEdge::Only),
             inset: WellInset::Banded,
             under_branch: false,
+            icon: None,
         },
     )
 }
@@ -300,6 +302,7 @@ fn leaf_row(under_branch: bool, name: &str) -> ListRow<GuiRowKey, TreeExtra> {
             well: Some(WellEdge::Only),
             inset: WellInset::Banded,
             under_branch,
+            icon: None,
         },
     )
 }

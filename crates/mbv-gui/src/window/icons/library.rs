@@ -38,6 +38,13 @@ lucide_icons! {
         path { d: "M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z" }
     }
 
+    /// The Lucide `circle-help` icon: an unknown or unrecognized item.
+    CircleHelp("circle-help") {
+        circle { cx: "12", cy: "12", r: "10" }
+        path { d: "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" }
+        path { d: "M12 17h.01" }
+    }
+
     /// The Lucide `file-music` icon: a Music videos Library.
     FileMusic("file-music") {
         path { d: "M11.65 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v10.35" }
