@@ -169,6 +169,7 @@ impl CoreThread {
     ) -> bool {
         self.core.run_worker_phase(report);
         self.drain_client_fetches(report);
+        self.drain_filesystem_mutation_notices(report);
         self.restore_launch_location();
         self.mark_report(report);
         let deadlines = self.core.app_mut().run_due_deadlines(Instant::now());
@@ -194,6 +195,22 @@ impl CoreThread {
         // search field paints the store's list frame.
         while self.core.drain_gui_search_results() {
             report.record(EventOrigin::Search);
+        }
+    }
+
+    /// Drain the completed Filesystem rename/Trash mutation notices the core
+    /// recorded (change `filesystem-item-rename-delete`, task 4.4, design D6
+    /// step 2) and reconcile the GUI's own state against each one: the cached
+    /// group album rows, the picks a rename moves or a delete clears, and the
+    /// stale list marks. The reconciliation runs whatever view is active, so
+    /// a change that came from the Queue or Home still updates the Library.
+    /// A notice that moved something records the Library origin, so the
+    /// section collect repaints.
+    fn drain_filesystem_mutation_notices(&mut self, report: &mut EventReport) {
+        if self.core.drain_filesystem_mutation_notices() {
+            report.record(EventOrigin::Library);
+            self.ledger.mark(Section::Library);
+            self.ledger.mark(Section::Marks);
         }
     }
 

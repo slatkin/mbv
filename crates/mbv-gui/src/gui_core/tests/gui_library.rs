@@ -37,6 +37,7 @@ mod filesystem_folders_menu;
 mod filesystem_grouped_menu;
 mod filesystem_home_selection_menu;
 mod filesystem_music;
+mod filesystem_mutation;
 mod find_in_library;
 mod home_emby_resolve;
 mod icons;

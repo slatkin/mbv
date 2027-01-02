@@ -171,6 +171,24 @@ impl GuiCore {
         true
     }
 
+    /// Drain the completed Filesystem rename/Trash mutation notices the core
+    /// recorded (change `filesystem-item-rename-delete`, task 4.4, design D6
+    /// step 2) and reconcile this Client's own state against each one. Answers
+    /// whether any notice moved something, so the step marks the sections that
+    /// repaint.
+    pub fn drain_filesystem_mutation_notices(&mut self) -> bool {
+        let notices = self.app.take_filesystem_mutation_notices();
+        let mut changed = false;
+        for notice in &notices {
+            changed |= gui_library::filesystem_mutation::reconcile_filesystem_mutation(
+                &mut self.app,
+                &mut self.gui,
+                notice,
+            );
+        }
+        changed
+    }
+
     /// Take the GUI Client's own state a dependent Client's test seeds beside
     /// its `App` (`decouple-client-core` row 8.1), and publish this core's
     /// back for that test's reads.
