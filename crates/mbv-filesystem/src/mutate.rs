@@ -206,11 +206,11 @@ pub fn rename_entry(
 
 /// Rename `from` to `to` without replacing an existing destination.
 ///
-/// On Linux this uses `renameat2` with `RENAME_NOREPLACE`, which atomically
-/// refuses when the destination exists, closing the check-then-act TOCTOU
-/// window between a metadata probe and `fs::rename`. Other platforms fall
-/// back to the metadata pre-check, which keeps the race but no wider than
-/// before.
+/// On Linux this tries `renameat2` with `RENAME_NOREPLACE`, which atomically
+/// refuses when the destination exists on local filesystems (ext4, btrfs, xfs,
+/// tmpfs). Filesystems without `RENAME_NOREPLACE` support (such as `NFSv4`)
+/// return `EINVAL`, `ENOSYS`, or `EOPNOTSUPP`; in that case fall back to a
+/// metadata pre-check followed by `fs::rename`.
 #[cfg(target_os = "linux")]
 fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     use std::ffi::CString;
@@ -237,15 +237,25 @@ fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
         )
     };
     if result == 0 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
+        return Ok(());
     }
+    let error = io::Error::last_os_error();
+    if matches!(
+        error.raw_os_error(),
+        Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP)
+    ) {
+        return rename_noreplace_fallback(from, to);
+    }
+    Err(error)
 }
 
 /// Fall back to a metadata pre-check on platforms without `renameat2`.
 #[cfg(not(target_os = "linux"))]
 fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
+    rename_noreplace_fallback(from, to)
+}
+
+fn rename_noreplace_fallback(from: &Path, to: &Path) -> io::Result<()> {
     if fs::symlink_metadata(to).is_ok() {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
