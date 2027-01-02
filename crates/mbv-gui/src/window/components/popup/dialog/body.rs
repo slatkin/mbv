@@ -29,7 +29,7 @@ pub enum DialogLineTone {
 
 impl DialogLineTone {
     /// The tone's `data-dialog-line` value.
-    const fn name(self) -> &'static str {
+    pub(in crate::window::components) const fn name(self) -> &'static str {
         match self {
             Self::Heading => "heading",
             Self::Secondary => "secondary",

@@ -26,7 +26,7 @@ pub enum DialogButtonTone {
 
 impl DialogButtonTone {
     /// The tone's `data-dialog-tone` value.
-    const fn name(self) -> &'static str {
+    pub(in crate::window::components) const fn name(self) -> &'static str {
         match self {
             Self::Affirmative => "affirmative",
             Self::Cancel => "cancel",
@@ -51,7 +51,7 @@ pub struct DialogButton {
 }
 
 /// The button's inline style: the dialog button's tokens.
-const BUTTON_STYLE: &str = concat!(
+pub(in crate::window::components) const BUTTON_STYLE: &str = concat!(
     "display: inline-flex; ",
     "align-items: center; ",
     "width: var(--dialog-button-width); ",

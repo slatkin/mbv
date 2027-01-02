@@ -49,7 +49,7 @@ pub enum DialogLook {
 
 impl DialogLook {
     /// The look's `data-dialog` value.
-    const fn name(self) -> &'static str {
+    pub(in crate::window::components) const fn name(self) -> &'static str {
         match self {
             Self::Confirm => "confirm",
             Self::Daemon => "daemon",
@@ -58,7 +58,7 @@ impl DialogLook {
 }
 
 /// The card's inline style: the dialog card's tokens.
-const CARD_STYLE: &str = concat!(
+pub(in crate::window::components) const CARD_STYLE: &str = concat!(
     "width: var(--dialog-card-width); ",
     "height: var(--dialog-card-height); ",
     "padding: var(--dialog-card-padding); ",
@@ -75,7 +75,7 @@ const CARD_STYLE: &str = concat!(
 );
 
 /// The button row's inline style.
-const ACTIONS_STYLE: &str = concat!(
+pub(in crate::window::components) const ACTIONS_STYLE: &str = concat!(
     "display: flex; ",
     "justify-content: var(--dialog-actions-justify); ",
     "gap: var(--dialog-actions-gap); ",

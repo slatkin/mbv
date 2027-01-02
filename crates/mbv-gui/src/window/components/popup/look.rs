@@ -6,7 +6,7 @@
 
 /// One anchored card's look, as the card's `data-popup` value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::window::components::popup) enum PopupLook {
+pub(in crate::window::components) enum PopupLook {
     /// The canvas menu card: the row menus, the player menu, the Settings pick
     /// and Feed kind menus, the playlist actions, and the Library item menu.
     Menu,
@@ -24,7 +24,7 @@ pub(in crate::window::components::popup) enum PopupLook {
 
 impl PopupLook {
     /// The look's `data-popup` value.
-    pub(in crate::window::components::popup) const fn name(self) -> &'static str {
+    pub(in crate::window::components) const fn name(self) -> &'static str {
         match self {
             Self::Menu => "menu",
             Self::Dropdown => "dropdown",

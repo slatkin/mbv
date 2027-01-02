@@ -13,10 +13,11 @@
 //! (`gui-change-driven-sections` design D6), read through `peek` — a keydown
 //! copies none of their values.
 
+use crate::bridge::frame::overlay::GuiOverlayFrame;
 use crate::bridge::keys::{DomKey, KeyTarget};
 use crate::window::arrangement::GuiArrangement;
 use crate::window::components::snapcast::{SnapcastControls, route_snapcast_key};
-use crate::window::input::KeyOutcome;
+use crate::window::input::{KeyOutcome, bare};
 use crate::window::library::keys::route_search_hold_key;
 use crate::window::library::state::LibraryState;
 use crate::window::list_states::ListStates;
@@ -45,7 +46,20 @@ pub(crate) fn route_screen_key(
 ) -> Option<KeyOutcome> {
     // (1) An open core overlay or an armed prefix keeps the keyboard with the
     // core: both are section facts, and the core's own router answers them.
-    if sections.overlay.peek().is_some() || sections.status.peek().prefix_armed {
+    let overlay = sections.overlay.peek();
+    if overlay.is_some() || sections.status.peek().prefix_armed {
+        // The window-modal rename dialog (change
+        // `filesystem-item-rename-delete`, design D5): its field takes every
+        // key but a bare Escape as text, so native text editing works without
+        // triggering the core's shortcuts. A bare Escape routes to the core,
+        // whose overlay rule cancels the dialog even when the focus has left
+        // the input.
+        if matches!(&*overlay, Some(GuiOverlayFrame::RenameFilesystem { .. })) {
+            if bare(key) && key.key == "Escape" {
+                return Some(KeyOutcome::Core(target));
+            }
+            return Some(KeyOutcome::Text);
+        }
         return Some(KeyOutcome::Core(target));
     }
     // The Queue filter's text entry is the core's, so while it holds the
@@ -114,3 +128,6 @@ pub(crate) fn route_screen_key(
     }
     None
 }
+
+#[cfg(test)]
+mod tests;
