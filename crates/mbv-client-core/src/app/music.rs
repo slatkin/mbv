@@ -10,6 +10,7 @@
 
 pub(crate) mod fetch;
 pub mod filesystem;
+mod filesystem_items;
 mod fill;
 pub(crate) mod intents;
 mod reads;
